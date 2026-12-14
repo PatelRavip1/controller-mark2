@@ -55,10 +55,12 @@ type CaptureTarget =
 
 const SPECIAL_ACTIONS: { label: string; action: BindingAction }[] = [
   { label: "Voice Hold", action: { type: "voice_hold" } },
+  { label: "Voice Shortcut", action: { type: "voice_shortcut" } },
   { label: "Shortcut Wheel", action: { type: "toggle_wheel" } },
   { label: "Left Click", action: { type: "mouse_button", button: "left" } },
   { label: "Right Click", action: { type: "mouse_button", button: "right" } },
   { label: "Middle Click", action: { type: "mouse_button", button: "middle" } },
+  { label: "Layer Toggle / Dip", action: { type: "layer_shift" } },
   { label: "Unbound", action: { type: "none" } },
 ];
 
@@ -76,6 +78,10 @@ const BUTTON_KEYS: { key: keyof ControllerProfile; title: string }[] = [
   { key: "view", title: "View (Back)" },
   { key: "menu", title: "Menu (Start)" },
   { key: "guide", title: "Guide (Center)" },
+  { key: "dpad_up", title: "D-Pad Up" },
+  { key: "dpad_down", title: "D-Pad Down" },
+  { key: "dpad_left", title: "D-Pad Left" },
+  { key: "dpad_right", title: "D-Pad Right" },
 ];
 
 export const Dashboard: React.FC = () => {
@@ -123,6 +129,7 @@ export const Dashboard: React.FC = () => {
   );
   const [sandboxOut, setSandboxOut] = useState("");
   const [capturingBtn, setCapturingBtn] = useState<CaptureTarget | null>(null);
+  const [editingLayer, setEditingLayer] = useState<1 | 2>(1);
   const amgpInputRef = useRef<HTMLInputElement>(null);
 
   const flash = (msg: string) => {
@@ -181,6 +188,10 @@ export const Dashboard: React.FC = () => {
         });
       }
     });
+    const u7 = listen<ControllerProfile>("profile-reloaded", (e) => {
+      setProfile(e.payload);
+      flash("Reloaded mappings from mappings.json");
+    });
 
     return () => {
       void u1.then((f) => f());
@@ -189,6 +200,7 @@ export const Dashboard: React.FC = () => {
       void u4.then((f) => f());
       void u5.then((f) => f());
       void u6.then((f) => f());
+      void u7.then((f) => f());
     };
   }, []);
 
@@ -225,10 +237,10 @@ export const Dashboard: React.FC = () => {
 
     void invoke("begin_key_capture_cmd");
     let active = true;
-    const unlistenPromise = listen<{ vks: number[]; label: string }>("key-captured", (event) => {
-      if (!active) return;
-      const { vks, label } = event.payload;
-      if (!vks || vks.length === 0) return;
+
+    const finishCapture = (vks: number[], label: string) => {
+      if (!active || !vks || vks.length === 0) return;
+      active = false;
 
       let next: ControllerProfile;
       if (
@@ -238,42 +250,147 @@ export const Dashboard: React.FC = () => {
         capturingBtn === "stick_left"
       ) {
         const singleVk = vks[vks.length - 1];
-        const rs = { ...profile.right_stick };
-        if (capturingBtn === "stick_up") {
-          rs.up_vk = singleVk;
-          rs.up_label = label;
-        } else if (capturingBtn === "stick_right") {
-          rs.right_vk = singleVk;
-          rs.right_label = label;
-        } else if (capturingBtn === "stick_down") {
-          rs.down_vk = singleVk;
-          rs.down_label = label;
+        if (editingLayer === 2) {
+          const l2 = { ...profile.layer2 };
+          if (capturingBtn === "stick_up") {
+            l2.stick_up_vk = singleVk;
+            l2.stick_up_label = label;
+          } else if (capturingBtn === "stick_right") {
+            l2.stick_right_vk = singleVk;
+            l2.stick_right_label = label;
+          } else if (capturingBtn === "stick_down") {
+            l2.stick_down_vk = singleVk;
+            l2.stick_down_label = label;
+          } else {
+            l2.stick_left_vk = singleVk;
+            l2.stick_left_label = label;
+          }
+          next = { ...profile, layer2: l2 };
         } else {
-          rs.left_vk = singleVk;
-          rs.left_label = label;
+          const rs = { ...profile.right_stick };
+          if (capturingBtn === "stick_up") {
+            rs.up_vk = singleVk;
+            rs.up_label = label;
+          } else if (capturingBtn === "stick_right") {
+            rs.right_vk = singleVk;
+            rs.right_label = label;
+          } else if (capturingBtn === "stick_down") {
+            rs.down_vk = singleVk;
+            rs.down_label = label;
+          } else {
+            rs.left_vk = singleVk;
+            rs.left_label = label;
+          }
+          next = { ...profile, right_stick: rs };
         }
-        next = { ...profile, right_stick: rs };
       } else {
-        const binding = profile[capturingBtn] as ButtonBinding;
         const action: BindingAction =
           vks.length > 1
             ? { type: "key_chord", vks, label }
             : { type: "key", vk: vks[0], label };
-        next = {
-          ...profile,
-          [capturingBtn]: {
-            ...binding,
-            label,
-            action,
-          },
-        };
+        const isDpadKey =
+          capturingBtn === "dpad_up" ||
+          capturingBtn === "dpad_down" ||
+          capturingBtn === "dpad_left" ||
+          capturingBtn === "dpad_right";
+        if (editingLayer === 2 && capturingBtn !== "lt") {
+          const l2Key = capturingBtn as keyof typeof profile.layer2;
+          const binding = profile.layer2[l2Key] as ButtonBinding;
+          next = {
+            ...profile,
+            layer2: {
+              ...profile.layer2,
+              ...(isDpadKey ? { dpad_scroll: false } : {}),
+              [l2Key]: {
+                ...binding,
+                label,
+                action,
+              },
+            },
+          };
+        } else {
+          const binding = profile[capturingBtn] as ButtonBinding;
+          next = {
+            ...profile,
+            ...(isDpadKey ? { dpad_scroll: false } : {}),
+            [capturingBtn]: {
+              ...binding,
+              label,
+              action,
+            },
+          };
+        }
       }
       setCapturingBtn(null);
       setProfile(next);
+      void invoke("cancel_key_capture_cmd");
       void invoke("save_profile", { profile: next }).then(() => {
         flash(`Mapped ${String(capturingBtn).toUpperCase()} -> ${label}`);
       });
+    };
+
+    const unlistenPromise = listen<{ vks: number[]; label: string }>("key-captured", (event) => {
+      const { vks, label } = event.payload;
+      finishCapture(vks, label);
     });
+
+    const jsModVk = (kc: number): number | null => {
+      if (kc === 17 || kc === 162 || kc === 163) return 0xa2;
+      if (kc === 18 || kc === 164 || kc === 165) return 0xa4;
+      if (kc === 16 || kc === 160 || kc === 161) return 0xa0;
+      if (kc === 91 || kc === 92) return 0x5b;
+      return null;
+    };
+    const jsVkLabel = (kc: number, key: string): string => {
+      if (kc === 0xa2 || kc === 17) return "Ctrl";
+      if (kc === 0xa4 || kc === 18) return "Alt";
+      if (kc === 0xa0 || kc === 16) return "Shift";
+      if (kc === 0x5b || kc === 91 || kc === 92) return "Win";
+      if (kc === 38) return "Up";
+      if (kc === 40) return "Down";
+      if (kc === 37) return "Left";
+      if (kc === 39) return "Right";
+      if (kc === 13) return "Enter";
+      if (kc === 27) return "Esc";
+      if (kc === 8) return "Backspace";
+      if (kc === 9) return "Tab";
+      if (kc === 32) return "Space";
+      if (kc >= 112 && kc <= 135) return `F${kc - 111}`;
+      if (key && key.length === 1) return key.toUpperCase();
+      return key || `VK_${kc.toString(16).toUpperCase()}`;
+    };
+
+    let heldMod: number | null = null;
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const kc = e.keyCode;
+      const mod = jsModVk(kc);
+      if (mod !== null) {
+        heldMod = mod;
+        return;
+      }
+      const vks: number[] = [];
+      if (e.ctrlKey) vks.push(0xa2);
+      if (e.altKey) vks.push(0xa4);
+      if (e.shiftKey) vks.push(0xa0);
+      if (e.metaKey) vks.push(0x5b);
+      vks.push(kc);
+      const label = vks.map((v) => jsVkLabel(v, v === kc ? e.key : "")).join("+");
+      finishCapture(vks, label);
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const mod = jsModVk(e.keyCode);
+      if (mod !== null && heldMod === mod) {
+        heldMod = null;
+        finishCapture([mod], jsVkLabel(mod, ""));
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
 
     const onMouseDown = () => {
       setCapturingBtn(null);
@@ -288,10 +405,12 @@ export const Dashboard: React.FC = () => {
       active = false;
       window.clearTimeout(timer);
       window.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
       void unlistenPromise.then((u) => u());
       void invoke("cancel_key_capture_cmd");
     };
-  }, [capturingBtn, profile]);
+  }, [capturingBtn, profile, editingLayer]);
 
   if (loading || !settings || !profile || !menus || !aliases || !systemStatus || !hidhideStatus) {
     return (
@@ -470,6 +589,9 @@ export const Dashboard: React.FC = () => {
               <span className={`pill ${modelLoaded ? "blue" : "amber"}`} style={{ fontSize: 10.5 }}>
                 <Mic size={11} />
                 {modelLoaded ? settings.voice_model : "No Model"}
+              </span>
+              <span className={`pill ${(telemetry.activeLayer ?? 1) === 2 ? "amber" : "blue"}`} style={{ fontSize: 10.5 }}>
+                Layer {telemetry.activeLayer ?? 1}
               </span>
             </div>
             <div style={{ fontSize: 11, color: "#98989f" }}>
@@ -826,6 +948,37 @@ export const Dashboard: React.FC = () => {
                         />
                       </div>
                     </div>
+                    {editingLayer === 2 && (
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          padding: "6px 10px",
+                          borderRadius: 8,
+                          background: "rgba(137, 180, 250, 0.08)",
+                          border: "1px solid rgba(137, 180, 250, 0.22)",
+                        }}
+                      >
+                        <span style={{ fontSize: 12 }}>
+                          Layer 2 Left Stick = Mouse Scroll (Off = Custom Keys)
+                        </span>
+                        <button
+                          type="button"
+                          className={`mac-switch ${profile.layer2.stick_scroll ? "on" : ""}`}
+                          onClick={() =>
+                            void handleSaveProfile({
+                              ...profile,
+                              layer2: {
+                                ...profile.layer2,
+                                stick_scroll: !profile.layer2.stick_scroll,
+                              },
+                            })
+                          }
+                          title="Toggle Layer 2 Left Stick between Mouse Scroll and Custom Directional Keys"
+                        />
+                      </div>
+                    )}
                     <div
                       style={{
                         display: "flex",
@@ -852,6 +1005,75 @@ export const Dashboard: React.FC = () => {
                         title="Toggle which stick controls the Mouse vs Arrow keys"
                       />
                     </div>
+                    {editingLayer === 2 && (
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          padding: "6px 10px",
+                          borderRadius: 8,
+                          background: "rgba(137, 180, 250, 0.08)",
+                          border: "1px solid rgba(137, 180, 250, 0.22)",
+                        }}
+                      >
+                        <span style={{ fontSize: 12 }}>
+                          Layer 2 Left Stick = Mouse Scroll (Off = Custom Keys)
+                        </span>
+                        <button
+                          type="button"
+                          className={`mac-switch ${profile.layer2.stick_scroll ? "on" : ""}`}
+                          onClick={() =>
+                            void handleSaveProfile({
+                              ...profile,
+                              layer2: {
+                                ...profile.layer2,
+                                stick_scroll: !profile.layer2.stick_scroll,
+                              },
+                            })
+                          }
+                          title="Toggle Layer 2 Left Stick between Mouse Scroll and Custom Directional Keys"
+                        />
+                      </div>
+                    )}
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        padding: "6px 10px",
+                        borderRadius: 8,
+                        background: "rgba(137, 180, 250, 0.08)",
+                        border: "1px solid rgba(137, 180, 250, 0.22)",
+                      }}
+                    >
+                      <span style={{ fontSize: 12 }}>
+                        Layer {editingLayer} D-Pad = Mouse Scroll (Off = Custom Buttons)
+                      </span>
+                      <button
+                        type="button"
+                        className={`mac-switch ${
+                          (editingLayer === 2 ? profile.layer2.dpad_scroll : profile.dpad_scroll) ? "on" : ""
+                        }`}
+                        onClick={() =>
+                          void handleSaveProfile(
+                            editingLayer === 2
+                              ? {
+                                  ...profile,
+                                  layer2: {
+                                    ...profile.layer2,
+                                    dpad_scroll: !profile.layer2.dpad_scroll,
+                                  },
+                                }
+                              : {
+                                  ...profile,
+                                  dpad_scroll: !profile.dpad_scroll,
+                                }
+                          )
+                        }
+                        title="Toggle D-Pad between Mouse Scroll Wheel and Custom Button Mappings"
+                      />
+                    </div>
                     <div style={{ fontSize: 11.5, color: "#a6adc8" }}>
                       Raw Telemetry — L: ({telemetry.lx}, {telemetry.ly}) · R: ({telemetry.rx}, {telemetry.ry})
                     </div>
@@ -859,21 +1081,60 @@ export const Dashboard: React.FC = () => {
                 </div>
               </div>
 
+              <div className="mac-card" style={{ padding: "10px 14px" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <button
+                      type="button"
+                      className={`btn ${editingLayer === 1 ? "primary" : ""}`}
+                      onClick={() => {
+                        setCapturingBtn(null);
+                        setEditingLayer(1);
+                      }}
+                    >
+                      Layer 1 (Primary)
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn ${editingLayer === 2 ? "primary" : ""}`}
+                      onClick={() => {
+                        setCapturingBtn(null);
+                        setEditingLayer(2);
+                      }}
+                    >
+                      Layer 2 (LT Tap Toggle / Hold Dip)
+                    </button>
+                  </div>
+                  <span style={{ fontSize: 11.5, color: "#a6adc8" }}>
+                    Active right now: <strong>Layer {telemetry.activeLayer ?? 1}</strong>
+                  </span>
+                </div>
+              </div>
+
               <div className="mac-card">
                 <div className="mac-card-title">
-                  <span>{profile.mouse_on_right_stick ? "Left Stick" : "Right Stick"} — Directional Keys (Arrows)</span>
+                  <span>
+                    {profile.mouse_on_right_stick ? "Left Stick" : "Right Stick"} — Directional Keys (Layer {editingLayer})
+                  </span>
                   <span style={{ fontSize: 11.5, color: "#a6adc8", fontWeight: 400 }}>
                     Click any direction and press a key to remap
                   </span>
                 </div>
                 <div className="grid-4">
                   {(
-                    [
-                      ["stick_up", "Stick Up", profile.right_stick.up_label || "Up"],
-                      ["stick_down", "Stick Down", profile.right_stick.down_label || "Down"],
-                      ["stick_left", "Stick Left", profile.right_stick.left_label || "Left"],
-                      ["stick_right", "Stick Right", profile.right_stick.right_label || "Right"],
-                    ] as [CaptureTarget, string, string][]
+                    editingLayer === 2
+                      ? [
+                          ["stick_up", "Stick Up", profile.layer2.stick_up_label || "PageUp"],
+                          ["stick_down", "Stick Down", profile.layer2.stick_down_label || "PageDown"],
+                          ["stick_left", "Stick Left", profile.layer2.stick_left_label || "Home"],
+                          ["stick_right", "Stick Right", profile.layer2.stick_right_label || "End"],
+                        ]
+                      : [
+                          ["stick_up", "Stick Up", profile.right_stick.up_label || "Up"],
+                          ["stick_down", "Stick Down", profile.right_stick.down_label || "Down"],
+                          ["stick_left", "Stick Left", profile.right_stick.left_label || "Left"],
+                          ["stick_right", "Stick Right", profile.right_stick.right_label || "Right"],
+                        ] as [CaptureTarget, string, string][]
                   ).map(([target, dirLabel, keyLabel]) => {
                     const isCap = capturingBtn === target;
                     return (
@@ -902,14 +1163,18 @@ export const Dashboard: React.FC = () => {
 
               <div className="mac-card">
                 <div className="mac-card-title">
-                  <span>Button &amp; Trigger Mappings</span>
+                  <span>Button &amp; Trigger Mappings (Layer {editingLayer})</span>
                   <span style={{ fontSize: 11.5, color: "#a6adc8", fontWeight: 400 }}>
                     Click any button row and press any key or combo (Win, Win+Z, Enter, Backspace, etc.)
                   </span>
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  {BUTTON_KEYS.map(({ key, title }) => {
-                    const binding = profile[key] as ButtonBinding;
+                  {BUTTON_KEYS.filter(({ key }) => !(editingLayer === 2 && key === "lt")).map(({ key, title }) => {
+                    const binding = (
+                      editingLayer === 2
+                        ? profile.layer2[key as keyof typeof profile.layer2]
+                        : profile[key]
+                    ) as ButtonBinding;
                     const isCapturing = capturingBtn === key;
                     return (
                       <div
@@ -958,10 +1223,20 @@ export const Dashboard: React.FC = () => {
                               type="checkbox"
                               checked={binding.turbo}
                               onChange={(e) =>
-                                setProfile({
-                                  ...profile,
-                                  [key]: { ...binding, turbo: e.target.checked },
-                                })
+                                setProfile(
+                                  editingLayer === 2
+                                    ? {
+                                        ...profile,
+                                        layer2: {
+                                          ...profile.layer2,
+                                          [key]: { ...binding, turbo: e.target.checked },
+                                        },
+                                      }
+                                    : {
+                                        ...profile,
+                                        [key]: { ...binding, turbo: e.target.checked },
+                                      }
+                                )
                               }
                             />
                             Turbo
@@ -972,10 +1247,20 @@ export const Dashboard: React.FC = () => {
                             disabled={!binding.turbo}
                             value={binding.turbo_interval_ms}
                             onChange={(e) =>
-                              setProfile({
-                                ...profile,
-                                [key]: { ...binding, turbo_interval_ms: Number(e.target.value) },
-                              })
+                              setProfile(
+                                editingLayer === 2
+                                  ? {
+                                      ...profile,
+                                      layer2: {
+                                        ...profile.layer2,
+                                        [key]: { ...binding, turbo_interval_ms: Number(e.target.value) },
+                                      },
+                                    }
+                                  : {
+                                      ...profile,
+                                      [key]: { ...binding, turbo_interval_ms: Number(e.target.value) },
+                                    }
+                              )
                             }
                             title="Turbo interval (ms)"
                           />
@@ -992,10 +1277,26 @@ export const Dashboard: React.FC = () => {
                                 className="btn"
                                 style={{ padding: "3px 9px", fontSize: 11 }}
                                 onClick={() => {
-                                  const next: ControllerProfile = {
-                                    ...profile,
-                                    [key]: { ...binding, label: sp.label, action: sp.action },
-                                  };
+                                  const isDpadKey =
+                                    key === "dpad_up" ||
+                                    key === "dpad_down" ||
+                                    key === "dpad_left" ||
+                                    key === "dpad_right";
+                                  const next: ControllerProfile =
+                                    editingLayer === 2
+                                      ? {
+                                          ...profile,
+                                          layer2: {
+                                            ...profile.layer2,
+                                            ...(isDpadKey ? { dpad_scroll: false } : {}),
+                                            [key]: { ...binding, label: sp.label, action: sp.action },
+                                          },
+                                        }
+                                      : {
+                                          ...profile,
+                                          ...(isDpadKey ? { dpad_scroll: false } : {}),
+                                          [key]: { ...binding, label: sp.label, action: sp.action },
+                                        };
                                   setCapturingBtn(null);
                                   void handleSaveProfile(next);
                                 }}

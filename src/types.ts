@@ -27,13 +27,44 @@ export type BindingAction =
   | { type: "key_chord"; vks: number[]; label: string }
   | { type: "mouse_button"; button: string }
   | { type: "toggle_wheel" }
-  | { type: "voice_hold" };
+  | { type: "voice_hold" }
+  | { type: "voice_shortcut" }
+  | { type: "layer_shift" };
 
 export interface ButtonBinding {
   label: string;
   action: BindingAction;
   turbo: boolean;
   turbo_interval_ms: number;
+}
+
+export interface Layer2Config {
+  stick_scroll: boolean;
+  dpad_scroll: boolean;
+  dpad_up: ButtonBinding;
+  dpad_down: ButtonBinding;
+  dpad_left: ButtonBinding;
+  dpad_right: ButtonBinding;
+  stick_up_vk: number;
+  stick_right_vk: number;
+  stick_down_vk: number;
+  stick_left_vk: number;
+  stick_up_label: string;
+  stick_right_label: string;
+  stick_down_label: string;
+  stick_left_label: string;
+  rt: ButtonBinding;
+  a: ButtonBinding;
+  b: ButtonBinding;
+  x: ButtonBinding;
+  y: ButtonBinding;
+  lb: ButtonBinding;
+  rb: ButtonBinding;
+  l3: ButtonBinding;
+  r3: ButtonBinding;
+  view: ButtonBinding;
+  menu: ButtonBinding;
+  guide: ButtonBinding;
 }
 
 export interface ControllerProfile {
@@ -62,6 +93,11 @@ export interface ControllerProfile {
     wheel_speed: number;
     interval_ms: number;
   };
+  dpad_scroll: boolean;
+  dpad_up: ButtonBinding;
+  dpad_down: ButtonBinding;
+  dpad_left: ButtonBinding;
+  dpad_right: ButtonBinding;
   trigger_dead_zone: number;
   lt: ButtonBinding;
   rt: ButtonBinding;
@@ -76,6 +112,7 @@ export interface ControllerProfile {
   view: ButtonBinding;
   menu: ButtonBinding;
   guide: ButtonBinding;
+  layer2: Layer2Config;
 }
 
 export interface WorkflowAction {
@@ -207,6 +244,7 @@ export interface GamepadTelemetry {
   rt: number;
   buttons: number;
   mapperActive: boolean;
+  activeLayer?: number;
 }
 
 export interface WheelItemView {

@@ -1,0 +1,130 @@
+{
+  "shortcuts": {
+    "close window": { "label": "Alt+F4", "vks": [164, 115] },
+    "alt f4": { "label": "Alt+F4", "vks": [164, 115] },
+
+    "tile right": { "label": "Win+Right", "vks": [91, 39] },
+    "snap right": { "label": "Win+Right", "vks": [91, 39] },
+    "win right": { "label": "Win+Right", "vks": [91, 39] },
+    "windows right": { "label": "Win+Right", "vks": [91, 39] },
+    "window right": { "label": "Win+Right", "vks": [91, 39] },
+
+    "tile left": { "label": "Win+Left", "vks": [91, 37] },
+    "snap left": { "label": "Win+Left", "vks": [91, 37] },
+    "win left": { "label": "Win+Left", "vks": [91, 37] },
+    "windows left": { "label": "Win+Left", "vks": [91, 37] },
+    "window left": { "label": "Win+Left", "vks": [91, 37] },
+
+    "maximize": { "label": "Win+Up", "vks": [91, 38] },
+    "maximize window": { "label": "Win+Up", "vks": [91, 38] },
+    "win up": { "label": "Win+Up", "vks": [91, 38] },
+    "windows up": { "label": "Win+Up", "vks": [91, 38] },
+    "window up": { "label": "Win+Up", "vks": [91, 38] },
+
+    "show desktop": { "label": "Win+D", "vks": [91, 68] },
+    "desktop": { "label": "Win+D", "vks": [91, 68] },
+    "win d": { "label": "Win+D", "vks": [91, 68] },
+    "windows d": { "label": "Win+D", "vks": [91, 68] },
+
+    "copy": { "label": "Ctrl+C", "vks": [162, 67] },
+    "control c": { "label": "Ctrl+C", "vks": [162, 67] },
+    "ctrl c": { "label": "Ctrl+C", "vks": [162, 67] },
+
+    "cut": { "label": "Ctrl+X", "vks": [162, 88] },
+    "control x": { "label": "Ctrl+X", "vks": [162, 88] },
+    "ctrl x": { "label": "Ctrl+X", "vks": [162, 88] },
+
+    "paste": { "label": "Ctrl+V", "vks": [162, 86] },
+    "control v": { "label": "Ctrl+V", "vks": [162, 86] },
+    "ctrl v": { "label": "Ctrl+V", "vks": [162, 86] },
+
+    "find": { "label": "Ctrl+F", "vks": [162, 70] },
+    "control f": { "label": "Ctrl+F", "vks": [162, 70] },
+    "ctrl f": { "label": "Ctrl+F", "vks": [162, 70] },
+
+    "undo": { "label": "Ctrl+Z", "vks": [162, 90] },
+    "control z": { "label": "Ctrl+Z", "vks": [162, 90] },
+    "ctrl z": { "label": "Ctrl+Z", "vks": [162, 90] },
+
+    "redo": { "label": "Ctrl+Y", "vks": [162, 89] },
+    "control y": { "label": "Ctrl+Y", "vks": [162, 89] },
+    "ctrl y": { "label": "Ctrl+Y", "vks": [162, 89] },
+
+    "select all": { "label": "Ctrl+A", "vks": [162, 65] },
+    "control a": { "label": "Ctrl+A", "vks": [162, 65] },
+    "ctrl a": { "label": "Ctrl+A", "vks": [162, 65] },
+
+    "save": { "label": "Ctrl+S", "vks": [162, 83] },
+    "control s": { "label": "Ctrl+S", "vks": [162, 83] },
+    "ctrl s": { "label": "Ctrl+S", "vks": [162, 83] },
+
+    "new tab": { "label": "Ctrl+T", "vks": [162, 84] },
+    "control t": { "label": "Ctrl+T", "vks": [162, 84] },
+    "ctrl t": { "label": "Ctrl+T", "vks": [162, 84] },
+
+    "next tab": { "label": "Ctrl+Tab", "vks": [162, 9] },
+    "control tab": { "label": "Ctrl+Tab", "vks": [162, 9] },
+    "ctrl tab": { "label": "Ctrl+Tab", "vks": [162, 9] },
+
+    "previous tab": { "label": "Ctrl+Shift+Tab", "vks": [162, 160, 9] },
+    "control shift tab": { "label": "Ctrl+Shift+Tab", "vks": [162, 160, 9] },
+    "ctrl shift tab": { "label": "Ctrl+Shift+Tab", "vks": [162, 160, 9] },
+
+    "refresh": { "label": "Ctrl+R", "vks": [162, 82] },
+    "reload": { "label": "Ctrl+R", "vks": [162, 82] },
+    "control r": { "label": "Ctrl+R", "vks": [162, 82] },
+    "ctrl r": { "label": "Ctrl+R", "vks": [162, 82] },
+
+    "address bar": { "label": "Ctrl+L", "vks": [162, 76] },
+    "control l": { "label": "Ctrl+L", "vks": [162, 76] },
+    "ctrl l": { "label": "Ctrl+L", "vks": [162, 76] },
+
+    "reopen tab": { "label": "Ctrl+Shift+T", "vks": [162, 160, 84] },
+    "control shift t": { "label": "Ctrl+Shift+T", "vks": [162, 160, 84] },
+    "ctrl shift t": { "label": "Ctrl+Shift+T", "vks": [162, 160, 84] },
+
+    "close tab": { "label": "Ctrl+W", "vks": [162, 87] },
+    "control w": { "label": "Ctrl+W", "vks": [162, 87] },
+    "ctrl w": { "label": "Ctrl+W", "vks": [162, 87] },
+
+    "files": { "label": "Win+E", "vks": [91, 69] },
+    "file explorer": { "label": "Win+E", "vks": [91, 69] },
+    "win e": { "label": "Win+E", "vks": [91, 69] },
+    "windows e": { "label": "Win+E", "vks": [91, 69] },
+
+    "internet": { "label": "Win+S", "vks": [91, 83] },
+    "win s": { "label": "Win+S", "vks": [91, 83] },
+    "windows s": { "label": "Win+S", "vks": [91, 83] },
+
+    "terminal": { "label": "Win+Z", "vks": [91, 90] },
+    "win z": { "label": "Win+Z", "vks": [91, 90] },
+    "windows z": { "label": "Win+Z", "vks": [91, 90] },
+
+    "text editor": { "label": "Win+X", "vks": [91, 88] },
+    "win x": { "label": "Win+X", "vks": [91, 88] },
+    "windows x": { "label": "Win+X", "vks": [91, 88] },
+
+    "text extractor": { "label": "Win+C", "vks": [91, 67] },
+    "win c": { "label": "Win+C", "vks": [91, 67] },
+    "windows c": { "label": "Win+C", "vks": [91, 67] },
+
+    "screenshot": { "label": "Win+Shift+S", "vks": [91, 160, 83] },
+    "win shift s": { "label": "Win+Shift+S", "vks": [91, 160, 83] },
+    "windows shift s": { "label": "Win+Shift+S", "vks": [91, 160, 83] },
+    "window shift s": { "label": "Win+Shift+S", "vks": [91, 160, 83] },
+    "window shift exit": { "label": "Win+Shift+S", "vks": [91, 160, 83] },
+    "windows shift exit": { "label": "Win+Shift+S", "vks": [91, 160, 83] },
+
+    "task manager": { "label": "Ctrl+Shift+Esc", "vks": [162, 160, 27] },
+    "control shift escape": { "label": "Ctrl+Shift+Esc", "vks": [162, 160, 27] },
+    "control shift exit": { "label": "Ctrl+Shift+Esc", "vks": [162, 160, 27] },
+    "ctrl shift exit": { "label": "Ctrl+Shift+Esc", "vks": [162, 160, 27] },
+
+    "command palette": { "label": "Ctrl+Shift+P", "vks": [162, 160, 80] },
+    "control shift p": { "label": "Ctrl+Shift+P", "vks": [162, 160, 80] },
+    "ctrl shift p": { "label": "Ctrl+Shift+P", "vks": [162, 160, 80] },
+
+    "switch window": { "label": "Alt+Tab", "vks": [164, 9] },
+    "alt tab": { "label": "Alt+Tab", "vks": [164, 9] }
+  }
+}

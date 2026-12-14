@@ -1,0 +1,386 @@
+{
+  "name": "EasySMX Daily Driver",
+  "mouse_on_right_stick": true,
+  "left_stick": {
+    "dead_zone": 4500,
+    "max_zone": 32000,
+    "speed_x": 65.0,
+    "speed_y": 65.0,
+    "curve": "precision"
+  },
+  "right_stick": {
+    "dead_zone": 14000,
+    "turbo_interval_ms": 180,
+    "up_vk": 38,
+    "right_vk": 39,
+    "down_vk": 40,
+    "left_vk": 37,
+    "up_label": "Up",
+    "right_label": "Right",
+    "down_label": "Down",
+    "left_label": "Left"
+  },
+  "dpad": {
+    "wheel_speed": 4,
+    "interval_ms": 28
+  },
+  "dpad_scroll": false,
+  "dpad_up": {
+    "label": "Ctrl+C",
+    "action": {
+      "type": "key_chord",
+      "vks": [
+        162,
+        67
+      ],
+      "label": "Ctrl+C"
+    },
+    "turbo": false,
+    "turbo_interval_ms": 0
+  },
+  "dpad_down": {
+    "label": "Ctrl+V",
+    "action": {
+      "type": "key_chord",
+      "vks": [
+        162,
+        86
+      ],
+      "label": "Ctrl+V"
+    },
+    "turbo": false,
+    "turbo_interval_ms": 0
+  },
+  "dpad_left": {
+    "label": "Ctrl+A",
+    "action": {
+      "type": "key_chord",
+      "vks": [
+        162,
+        65
+      ],
+      "label": "Ctrl+A"
+    },
+    "turbo": false,
+    "turbo_interval_ms": 0
+  },
+  "dpad_right": {
+    "label": "Ctrl+X",
+    "action": {
+      "type": "key_chord",
+      "vks": [
+        162,
+        88
+      ],
+      "label": "Ctrl+X"
+    },
+    "turbo": false,
+    "turbo_interval_ms": 0
+  },
+  "trigger_dead_zone": 2000,
+  "lt": {
+    "label": "Layer Toggle / Dip",
+    "action": {
+      "type": "layer_shift"
+    },
+    "turbo": false,
+    "turbo_interval_ms": 0
+  },
+  "rt": {
+    "label": "Left Click",
+    "action": {
+      "type": "mouse_button",
+      "button": "left"
+    },
+    "turbo": false,
+    "turbo_interval_ms": 0
+  },
+  "a": {
+    "label": "Enter",
+    "action": {
+      "type": "key",
+      "vk": 13,
+      "label": "Enter"
+    },
+    "turbo": false,
+    "turbo_interval_ms": 0
+  },
+  "b": {
+    "label": "Escape",
+    "action": {
+      "type": "key",
+      "vk": 27,
+      "label": "Esc"
+    },
+    "turbo": false,
+    "turbo_interval_ms": 0
+  },
+  "x": {
+    "label": "Delete",
+    "action": {
+      "type": "key",
+      "vk": 46,
+      "label": "Delete"
+    },
+    "turbo": false,
+    "turbo_interval_ms": 75
+  },
+  "y": {
+    "label": "Win",
+    "action": {
+      "type": "key",
+      "vk": 91,
+      "label": "Win"
+    },
+    "turbo": false,
+    "turbo_interval_ms": 0
+  },
+  "lb": {
+    "label": "Voice Hold (STT)",
+    "action": {
+      "type": "voice_hold"
+    },
+    "turbo": false,
+    "turbo_interval_ms": 0
+  },
+  "rb": {
+    "label": "Tab",
+    "action": {
+      "type": "key",
+      "vk": 9,
+      "label": "Tab"
+    },
+    "turbo": false,
+    "turbo_interval_ms": 0
+  },
+  "l3": {
+    "label": "Right Click",
+    "action": {
+      "type": "mouse_button",
+      "button": "right"
+    },
+    "turbo": false,
+    "turbo_interval_ms": 0
+  },
+  "r3": {
+    "label": "Shortcut Wheel",
+    "action": {
+      "type": "toggle_wheel"
+    },
+    "turbo": false,
+    "turbo_interval_ms": 0
+  },
+  "view": {
+    "label": "Alt+Tab",
+    "action": {
+      "type": "key_chord",
+      "vks": [
+        164,
+        9
+      ],
+      "label": "Alt+Tab"
+    },
+    "turbo": false,
+    "turbo_interval_ms": 0
+  },
+  "menu": {
+    "label": "Ctrl+W",
+    "action": {
+      "type": "key_chord",
+      "vks": [
+        162,
+        87
+      ],
+      "label": "Ctrl+W"
+    },
+    "turbo": false,
+    "turbo_interval_ms": 0
+  },
+  "guide": {
+    "label": "Middle Click",
+    "action": {
+      "type": "mouse_button",
+      "button": "middle"
+    },
+    "turbo": false,
+    "turbo_interval_ms": 0
+  },
+  "layer2": {
+    "stick_scroll": true,
+    "dpad_scroll": true,
+    "dpad_up": {
+      "label": "Up",
+      "action": {
+        "type": "key",
+        "vk": 38,
+        "label": "Up"
+      },
+      "turbo": false,
+      "turbo_interval_ms": 0
+    },
+    "dpad_down": {
+      "label": "Down",
+      "action": {
+        "type": "key",
+        "vk": 40,
+        "label": "Down"
+      },
+      "turbo": false,
+      "turbo_interval_ms": 0
+    },
+    "dpad_left": {
+      "label": "Left",
+      "action": {
+        "type": "key",
+        "vk": 37,
+        "label": "Left"
+      },
+      "turbo": false,
+      "turbo_interval_ms": 0
+    },
+    "dpad_right": {
+      "label": "Right",
+      "action": {
+        "type": "key",
+        "vk": 39,
+        "label": "Right"
+      },
+      "turbo": false,
+      "turbo_interval_ms": 0
+    },
+    "stick_up_vk": 33,
+    "stick_right_vk": 35,
+    "stick_down_vk": 34,
+    "stick_left_vk": 36,
+    "stick_up_label": "PageUp",
+    "stick_right_label": "End",
+    "stick_down_label": "PageDown",
+    "stick_left_label": "Home",
+    "rt": {
+      "label": "Unbound",
+      "action": {
+        "type": "none"
+      },
+      "turbo": false,
+      "turbo_interval_ms": 0
+    },
+    "a": {
+      "label": "Ctrl",
+      "action": {
+        "type": "key",
+        "vk": 162,
+        "label": "Ctrl"
+      },
+      "turbo": false,
+      "turbo_interval_ms": 0
+    },
+    "b": {
+      "label": "Shift",
+      "action": {
+        "type": "key",
+        "vk": 160,
+        "label": "Shift"
+      },
+      "turbo": false,
+      "turbo_interval_ms": 0
+    },
+    "x": {
+      "label": "Backspace",
+      "action": {
+        "type": "key",
+        "vk": 8,
+        "label": "Backspace"
+      },
+      "turbo": true,
+      "turbo_interval_ms": 75
+    },
+    "y": {
+      "label": "Alt",
+      "action": {
+        "type": "key",
+        "vk": 164,
+        "label": "Alt"
+      },
+      "turbo": false,
+      "turbo_interval_ms": 0
+    },
+    "lb": {
+      "label": "Voice Shortcut",
+      "action": {
+        "type": "voice_shortcut"
+      },
+      "turbo": false,
+      "turbo_interval_ms": 0
+    },
+    "rb": {
+      "label": "Tab",
+      "action": {
+        "type": "key",
+        "vk": 9,
+        "label": "Tab"
+      },
+      "turbo": false,
+      "turbo_interval_ms": 0
+    },
+    "l3": {
+      "label": "Unbound",
+      "action": {
+        "type": "none"
+      },
+      "turbo": false,
+      "turbo_interval_ms": 0
+    },
+    "r3": {
+      "label": "Ctrl+S",
+      "action": {
+        "type": "key_chord",
+        "vks": [
+          162,
+          83
+        ],
+        "label": "Ctrl+S"
+      },
+      "turbo": false,
+      "turbo_interval_ms": 0
+    },
+    "view": {
+      "label": "Alt+Left",
+      "action": {
+        "type": "key_chord",
+        "vks": [
+          164,
+          37
+        ],
+        "label": "Alt+Left"
+      },
+      "turbo": false,
+      "turbo_interval_ms": 0
+    },
+    "menu": {
+      "label": "Alt+Right",
+      "action": {
+        "type": "key_chord",
+        "vks": [
+          164,
+          39
+        ],
+        "label": "Alt+Right"
+      },
+      "turbo": false,
+      "turbo_interval_ms": 0
+    },
+    "guide": {
+      "label": "Ctrl+T",
+      "action": {
+        "type": "key_chord",
+        "vks": [
+          162,
+          84
+        ],
+        "label": "Ctrl+T"
+      },
+      "turbo": false,
+      "turbo_interval_ms": 0
+    }
+  }
+}

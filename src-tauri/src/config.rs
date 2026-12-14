@@ -134,6 +134,40 @@ pub fn config_dir() -> PathBuf {
         .join("ControllerMark2")
 }
 
+pub fn external_mappings_path() -> Option<PathBuf> {
+    external_root_file("mappings.json")
+}
+
+pub fn external_voice_shortcuts_path() -> Option<PathBuf> {
+    external_root_file("voice_shortcuts.json")
+}
+
+fn external_root_file(name: &str) -> Option<PathBuf> {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let p = dir.join(name);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        let p = cwd.join(name);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    if let Some(ws) = PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent() {
+        let p = ws.join(name);
+        if p.is_file() || ws.is_dir() {
+            return Some(p);
+        }
+    }
+    std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|d| d.join(name)))
+}
+
 pub fn models_dir() -> PathBuf {
     dirs::data_local_dir()
         .unwrap_or_else(|| PathBuf::from("."))
@@ -201,12 +235,27 @@ impl RuntimeState {
         };
 
         let profile_path = dir.join("profile.json");
-        let profile = if profile_path.is_file() {
-            serde_json::from_str(&fs::read_to_string(&profile_path)?)
-                .unwrap_or_else(|_| crate::gamepad::ControllerProfile::default_daily_driver())
+        let ext_path = external_mappings_path();
+        let profile = if let Some(ref ep) = ext_path.as_ref().filter(|p| p.is_file()) {
+            let parsed = serde_json::from_str(&fs::read_to_string(ep)?)
+                .unwrap_or_else(|_| crate::gamepad::ControllerProfile::default_daily_driver());
+            let _ = fs::write(&profile_path, serde_json::to_string_pretty(&parsed)?);
+            parsed
+        } else if profile_path.is_file() {
+            let parsed: crate::gamepad::ControllerProfile =
+                serde_json::from_str(&fs::read_to_string(&profile_path)?)
+                    .unwrap_or_else(|_| crate::gamepad::ControllerProfile::default_daily_driver());
+            if let Some(ref ep) = ext_path {
+                let _ = fs::write(ep, serde_json::to_string_pretty(&parsed)?);
+            }
+            parsed
         } else {
             let def = crate::gamepad::ControllerProfile::default_daily_driver();
-            fs::write(&profile_path, serde_json::to_string_pretty(&def)?)?;
+            let json = serde_json::to_string_pretty(&def)?;
+            fs::write(&profile_path, &json)?;
+            if let Some(ref ep) = ext_path {
+                let _ = fs::write(ep, &json);
+            }
             def
         };
 
@@ -261,7 +310,11 @@ impl RuntimeState {
     pub fn save_profile(&self) -> Result<()> {
         let path = config_dir().join("profile.json");
         let p = self.profile.read();
-        fs::write(path, serde_json::to_string_pretty(&*p)?)?;
+        let json = serde_json::to_string_pretty(&*p)?;
+        fs::write(path, &json)?;
+        if let Some(ep) = external_mappings_path() {
+            let _ = fs::write(ep, &json);
+        }
         Ok(())
     }
 

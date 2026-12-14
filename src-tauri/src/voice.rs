@@ -5,7 +5,8 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, StreamConfig};
 use futures_util::StreamExt;
 use parking_lot::Mutex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::f32::consts::PI;
 use std::fs;
 use std::io::Write;
@@ -16,10 +17,12 @@ use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
-use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
+use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters, WhisperState};
 
 #[cfg(windows)]
 use windows::Win32::Foundation::{HMODULE, HWND, LPARAM, LRESULT, WPARAM};
+#[cfg(windows)]
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 #[cfg(windows)]
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, VK_CONTROL, VK_F9, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU,
@@ -64,11 +67,13 @@ pub struct ModelPresetInfo {
 
 struct CachedWhisper {
     path: PathBuf,
-    ctx: WhisperContext,
+    _ctx: WhisperContext,
+    state: WhisperState,
 }
 
 struct WarmInput {
     dev_name: Option<String>,
+    actual_dev_name: Option<String>,
     stream: cpal::Stream,
     samples: Arc<Mutex<Vec<f32>>>,
     capture_gate: Arc<AtomicBool>,
@@ -110,6 +115,7 @@ struct ActiveRecording {
     sample_rate: u32,
     started_at: Instant,
     stop_flag: Arc<AtomicBool>,
+    shortcut_mode: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -168,16 +174,21 @@ pub fn play_cue(kind: CueKind, enabled: bool, volume: f32) {
     thread::spawn(move || {
         let _guard = cue_lock().lock();
         let (dev, def_cfg) = {
+            let host = cpal::default_host();
+            let Some(cur_dev) = host.default_output_device() else {
+                return;
+            };
+            let cur_name = cur_dev.name().ok();
             let mut out_guard = cached_out_dev().lock();
-            if out_guard.is_none() {
-                let host = cpal::default_host();
-                let Some(d) = host.default_output_device() else {
+            let needs_refresh = match out_guard.as_ref() {
+                Some((cached_d, _)) => cached_d.name().ok() != cur_name,
+                None => true,
+            };
+            if needs_refresh {
+                let Ok(c) = cur_dev.default_output_config() else {
                     return;
                 };
-                let Ok(c) = d.default_output_config() else {
-                    return;
-                };
-                *out_guard = Some((d, c));
+                *out_guard = Some((cur_dev, c));
             }
             let (d, c) = out_guard.as_ref().unwrap();
             (d.clone(), c.clone())
@@ -421,6 +432,7 @@ fn detect_nvidia_vulkan_device() -> Option<i32> {
 
 fn safe_whisper_ctx_params() -> WhisperContextParameters<'static> {
     let mut params = WhisperContextParameters::default();
+    params.flash_attn(true);
     #[cfg(windows)]
     {
         if let Some(gpu_idx) = detect_nvidia_vulkan_device() {
@@ -456,8 +468,15 @@ pub fn ensure_model_loaded(state: &SharedState) -> Result<()> {
         safe_whisper_ctx_params(),
     )
     .map_err(|e| anyhow!("failed to load Whisper model: {e}"))?;
+    let wstate = ctx
+        .create_state()
+        .map_err(|e| anyhow!("create whisper state: {e}"))?;
 
-    *guard = Some(CachedWhisper { path, ctx });
+    *guard = Some(CachedWhisper {
+        path,
+        _ctx: ctx,
+        state: wstate,
+    });
     state.model_loaded.store(true, Ordering::SeqCst);
     Ok(())
 }
@@ -495,22 +514,49 @@ pub fn resample_to_16khz(input: &[f32], src_rate: u32) -> Vec<f32> {
     out
 }
 
-pub fn run_whisper_inference(state: &SharedState, audio_16k: &[f32]) -> Result<String> {
+fn shortcut_initial_prompt() -> String {
+    let mut base = vec![
+        "press".to_string(),
+        "capital".to_string(),
+        "control".to_string(),
+        "shift".to_string(),
+        "alt".to_string(),
+        "win".to_string(),
+    ];
+    if let Some(path) = crate::config::external_voice_shortcuts_path() {
+        if let Ok(json) = fs::read_to_string(path) {
+            if let Ok(file) = serde_json::from_str::<VoiceShortcutFile>(&json) {
+                let mut keys: Vec<String> = file.shortcuts.keys().cloned().collect();
+                keys.sort();
+                base.extend(keys);
+            }
+        }
+    }
+    format!("Voice shortcuts: {}.", base.join(", "))
+}
+
+pub fn run_whisper_inference(
+    state: &SharedState,
+    audio_16k: &[f32],
+    shortcut_mode: bool,
+) -> Result<String> {
     ensure_model_loaded(state)?;
     let (beam_size, lang, prompt) = {
         let s = state.settings.read();
         let a = state.aliases.read();
-        (s.voice_beam_size, s.voice_language.clone(), a.combined_prompt())
+        let p = if shortcut_mode {
+            Some(shortcut_initial_prompt())
+        } else {
+            a.combined_prompt()
+        };
+        (s.voice_beam_size, s.voice_language.clone(), p)
     };
 
-    let guard = model_cache().lock();
+    let mut guard = model_cache().lock();
     let cached = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| anyhow!("Whisper model not cached"))?;
-    let mut wstate = cached
-        .ctx
-        .create_state()
-        .map_err(|e| anyhow!("create whisper state: {e}"))?;
+    let wstate = &mut cached.state;
 
     let strategy = if beam_size <= 1 {
         SamplingStrategy::Greedy { best_of: 1 }
@@ -526,6 +572,21 @@ pub fn run_whisper_inference(state: &SharedState, audio_16k: &[f32]) -> Result<S
         .map(|n| n.get().min(8) as i32)
         .unwrap_or(4);
     params.set_n_threads(threads);
+    params.set_no_context(true);
+    params.set_single_segment(audio_16k.len() <= 16_000 * 28);
+    params.set_suppress_blank(true);
+    if shortcut_mode {
+        params.set_max_tokens(12);
+    }
+    if beam_size <= 1 {
+        params.set_temperature_inc(0.0);
+    }
+    // Scale encoder audio context to actual clip length (1 frame = 20ms = 320 samples at 16 kHz)
+    // with generous tail padding to avoid edge repetition loops while staying much faster than 1500.
+    let enc_frames = ((audio_16k.len() / 320) as i32 + 128 + 63) / 64 * 64;
+    if enc_frames < 1408 {
+        params.set_audio_ctx(enc_frames.max(256));
+    }
     if !lang.trim().is_empty() && lang != "auto" {
         params.set_language(Some(lang.trim()));
     }
@@ -558,19 +619,22 @@ pub fn run_whisper_inference(state: &SharedState, audio_16k: &[f32]) -> Result<S
 }
 
 fn show_voice_hud(app: &AppHandle, payload: &VoiceHudPayload) {
+    let _ = app.emit_to("voice-hud", "voice-hud-state", payload);
     if let Some(win) = app.get_webview_window("voice-hud") {
         #[cfg(windows)]
         {
             if let Ok(Some(mon)) = win.primary_monitor() {
                 let scale = mon.scale_factor();
+                let mp = mon.position();
                 let ms = mon.size();
                 let hud_w = (360.0 * scale) as i32;
                 let hud_h = (76.0 * scale) as i32;
-                let x = (ms.width as i32 - hud_w) / 2;
-                let y = ms.height as i32 - hud_h - (72.0 * scale) as i32;
+                let x = mp.x + (ms.width as i32 - hud_w) / 2;
+                let y = mp.y + ms.height as i32 - hud_h - (88.0 * scale) as i32;
                 let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
             }
         }
+        let _ = win.set_always_on_top(true);
         let _ = win.show();
     }
     let _ = app.emit_to("voice-hud", "voice-hud-state", payload);
@@ -583,13 +647,6 @@ fn hide_voice_hud(app: &AppHandle) {
 }
 
 fn ensure_warm_input(preferred_dev: &Option<String>) -> std::result::Result<(), String> {
-    let mut guard = warm_input().lock();
-    if let Some(w) = guard.as_ref() {
-        if &w.dev_name == preferred_dev {
-            return Ok(());
-        }
-    }
-
     let host = cpal::default_host();
     let device = preferred_dev
         .as_deref()
@@ -600,6 +657,14 @@ fn ensure_warm_input(preferred_dev: &Option<String>) -> std::result::Result<(), 
         })
         .or_else(|| host.default_input_device())
         .ok_or_else(|| "No audio input microphone found.".to_string())?;
+    let actual_name = device.name().ok();
+
+    let mut guard = warm_input().lock();
+    if let Some(w) = guard.as_ref() {
+        if &w.dev_name == preferred_dev && w.actual_dev_name == actual_name {
+            return Ok(());
+        }
+    }
 
     let def_cfg = device
         .default_input_config()
@@ -670,6 +735,7 @@ fn ensure_warm_input(preferred_dev: &Option<String>) -> std::result::Result<(), 
     let _ = stream.pause();
     *guard = Some(WarmInput {
         dev_name: preferred_dev.clone(),
+        actual_dev_name: actual_name,
         stream,
         samples,
         capture_gate,
@@ -678,7 +744,7 @@ fn ensure_warm_input(preferred_dev: &Option<String>) -> std::result::Result<(), 
     Ok(())
 }
 
-fn start_recording(app: &AppHandle, state: &SharedState, source: &str) {
+fn start_recording(app: &AppHandle, state: &SharedState, source: &str, shortcut_mode: bool) {
     {
         let guard = rec_session().lock();
         if guard.is_some() {
@@ -719,19 +785,40 @@ fn start_recording(app: &AppHandle, state: &SharedState, source: &str) {
         return;
     }
 
-    let (samples, capture_gate, sr) = {
+    let mut play_ok = {
         let guard = warm_input().lock();
         let w = guard.as_ref().unwrap();
         w.samples.lock().clear();
         w.capture_gate.store(true, Ordering::SeqCst);
-        if w.stream.play().is_err() {
-            w.capture_gate.store(false, Ordering::SeqCst);
-            state.voice_recording.store(false, Ordering::SeqCst);
-            hide_voice_hud(app);
-            play_cue(CueKind::Error, beep_en, beep_vol);
-            state.log_and_emit(app, "voice", "Failed to start microphone capture.");
-            return;
+        w.stream.play().is_ok()
+    };
+
+    if !play_ok {
+        *warm_input().lock() = None;
+        if ensure_warm_input(&preferred_dev).is_ok() {
+            let guard = warm_input().lock();
+            if let Some(w) = guard.as_ref() {
+                w.samples.lock().clear();
+                w.capture_gate.store(true, Ordering::SeqCst);
+                play_ok = w.stream.play().is_ok();
+            }
         }
+    }
+
+    if !play_ok {
+        if let Some(w) = warm_input().lock().as_ref() {
+            w.capture_gate.store(false, Ordering::SeqCst);
+        }
+        state.voice_recording.store(false, Ordering::SeqCst);
+        hide_voice_hud(app);
+        play_cue(CueKind::Error, beep_en, beep_vol);
+        state.log_and_emit(app, "voice", "Failed to start microphone capture.");
+        return;
+    }
+
+    let (samples, capture_gate, sr) = {
+        let guard = warm_input().lock();
+        let w = guard.as_ref().unwrap();
         (w.samples.clone(), w.capture_gate.clone(), w.sample_rate)
     };
 
@@ -744,6 +831,7 @@ fn start_recording(app: &AppHandle, state: &SharedState, source: &str) {
             sample_rate: sr,
             started_at: Instant::now(),
             stop_flag: stop_flag.clone(),
+            shortcut_mode,
         });
     }
 
@@ -845,6 +933,242 @@ fn active_sr_safe(_dur: f32, _len: usize, _state: &SharedState) -> u32 {
     16000
 }
 
+#[derive(Debug, Deserialize)]
+struct VoiceShortcutEntry {
+    label: String,
+    vks: Vec<u16>,
+}
+
+#[derive(Debug, Deserialize)]
+struct VoiceShortcutFile {
+    shortcuts: HashMap<String, VoiceShortcutEntry>,
+}
+
+fn normalize_voice_cmd(raw: &str) -> String {
+    raw.to_lowercase()
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c.is_whitespace() {
+                c
+            } else {
+                ' '
+            }
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn single_key_vk(tok: &str) -> Option<(String, u16)> {
+    let pair = match tok {
+        "control" | "ctrl" => ("Ctrl".to_string(), 0xA2),
+        "shift" => ("Shift".to_string(), 0xA0),
+        "alt" => ("Alt".to_string(), 0xA4),
+        "win" | "windows" | "super" => ("Win".to_string(), 0x5B),
+        "enter" | "return" => ("Enter".to_string(), 0x0D),
+        "escape" | "esc" => ("Esc".to_string(), 0x1B),
+        "tab" => ("Tab".to_string(), 0x09),
+        "space" | "spacebar" => ("Space".to_string(), 0x20),
+        "backspace" => ("Backspace".to_string(), 0x08),
+        "delete" | "del" => ("Del".to_string(), 0x2E),
+        "up" => ("Up".to_string(), 0x26),
+        "down" => ("Down".to_string(), 0x28),
+        "left" => ("Left".to_string(), 0x25),
+        "right" => ("Right".to_string(), 0x27),
+        "home" => ("Home".to_string(), 0x24),
+        "end" => ("End".to_string(), 0x23),
+        "pageup" => ("PageUp".to_string(), 0x21),
+        "pagedown" => ("PageDown".to_string(), 0x22),
+        // Common phonetic letter transcriptions from Whisper
+        "doubly" | "double" => ("W".to_string(), b'W' as u16),
+        "bee" => ("B".to_string(), b'B' as u16),
+        "sea" | "see" => ("C".to_string(), b'C' as u16),
+        "dee" => ("D".to_string(), b'D' as u16),
+        "ef" => ("F".to_string(), b'F' as u16),
+        "gee" => ("G".to_string(), b'G' as u16),
+        "aitch" => ("H".to_string(), b'H' as u16),
+        "eye" => ("I".to_string(), b'I' as u16),
+        "jay" => ("J".to_string(), b'J' as u16),
+        "kay" => ("K".to_string(), b'K' as u16),
+        "ell" => ("L".to_string(), b'L' as u16),
+        "em" => ("M".to_string(), b'M' as u16),
+        "en" => ("N".to_string(), b'N' as u16),
+        "oh" => ("O".to_string(), b'O' as u16),
+        "pea" => ("P".to_string(), b'P' as u16),
+        "cue" | "queue" => ("Q".to_string(), b'Q' as u16),
+        "are" => ("R".to_string(), b'R' as u16),
+        "ess" => ("S".to_string(), b'S' as u16),
+        "tee" => ("T".to_string(), b'T' as u16),
+        "you" => ("U".to_string(), b'U' as u16),
+        "vee" => ("V".to_string(), b'V' as u16),
+        "ex" => ("X".to_string(), b'X' as u16),
+        "why" => ("Y".to_string(), b'Y' as u16),
+        "zee" | "zed" => ("Z".to_string(), b'Z' as u16),
+        _ => {
+            if let Some(num) = tok.strip_prefix('f') {
+                if let Ok(n) = num.parse::<u16>() {
+                    if (1..=12).contains(&n) {
+                        return Some((format!("F{n}"), 0x70 + (n - 1)));
+                    }
+                }
+            }
+            if tok.len() == 1 {
+                let b = tok.as_bytes()[0];
+                if b.is_ascii_alphabetic() {
+                    let up = (b as char).to_ascii_uppercase();
+                    return Some((up.to_string(), up as u16));
+                }
+                if b.is_ascii_digit() {
+                    return Some(((b as char).to_string(), b as u16));
+                }
+            }
+            return None;
+        }
+    };
+    Some((pair.0, pair.1))
+}
+
+fn parse_single_press_command(norm: &str) -> Option<(String, Vec<u16>)> {
+    let rest = norm.strip_prefix("press ")?;
+    let tokens: Vec<&str> = rest.split_whitespace().collect();
+    if tokens.is_empty() {
+        return None;
+    }
+    if tokens.len() == 2 && matches!(tokens[0], "capital" | "uppercase" | "cap") {
+        if let Some((lbl, vk)) = single_key_vk(tokens[1]) {
+            if lbl.len() == 1 && lbl.as_bytes()[0].is_ascii_alphabetic() {
+                return Some((format!("Capital {lbl}"), vec![0xA0, vk]));
+            }
+        }
+        return None;
+    }
+    if tokens.len() == 3
+        && matches!(tokens[0], "capital" | "uppercase" | "cap")
+        && tokens[1] == "double"
+        && matches!(tokens[2], "u" | "you")
+    {
+        return Some(("Capital W".into(), vec![0xA0, b'W' as u16]));
+    }
+    if tokens.len() == 2 && tokens[0] == "double" && matches!(tokens[1], "u" | "you") {
+        return Some(("W".into(), vec![b'W' as u16]));
+    }
+    if tokens.len() == 2 && matches!((tokens[0], tokens[1]), ("page", "up") | ("page", "down")) {
+        return match tokens[1] {
+            "up" => Some(("PageUp".into(), vec![0x21])),
+            "down" => Some(("PageDown".into(), vec![0x22])),
+            _ => None,
+        };
+    }
+    // Disallow multiple combinations in press functionality: only 1 key allowed
+    if tokens.len() != 1 {
+        return None;
+    }
+    let (label, vk) = single_key_vk(tokens[0])?;
+    Some((label, vec![vk]))
+}
+
+fn normalize_shortcut_phonetics(norm: &str) -> String {
+    let tokens: Vec<&str> = norm.split_whitespace().collect();
+    let mut out = Vec::with_capacity(tokens.len());
+    let mut i = 0;
+    while i < tokens.len() {
+        if i + 1 < tokens.len() && tokens[i] == "double" && matches!(tokens[i + 1], "u" | "you") {
+            out.push("w".to_string());
+            i += 2;
+            continue;
+        }
+        let mapped = match tokens[i] {
+            "doubly" => "w",
+            "bee" => "b",
+            "sea" | "see" => "c",
+            "dee" => "d",
+            "ef" => "f",
+            "gee" => "g",
+            "aitch" => "h",
+            "eye" => "i",
+            "jay" => "j",
+            "kay" => "k",
+            "ell" => "l",
+            "em" => "m",
+            "en" => "n",
+            "oh" => "o",
+            "pea" => "p",
+            "cue" | "queue" => "q",
+            "are" => "r",
+            "ess" => "s",
+            "tee" => "t",
+            "you" => "u",
+            "vee" => "v",
+            "ex" => "x",
+            "why" => "y",
+            "zee" | "zed" => "z",
+            other => other,
+        };
+        out.push(mapped.to_string());
+        i += 1;
+    }
+    out.join(" ")
+}
+
+fn resolve_shortcut_phrase(norm: &str) -> Option<(String, Vec<u16>)> {
+    if norm.is_empty() {
+        return None;
+    }
+    if let Some(press) = parse_single_press_command(norm) {
+        return Some(press);
+    }
+    let path = crate::config::external_voice_shortcuts_path()?;
+    let json = fs::read_to_string(path).ok()?;
+    let file: VoiceShortcutFile = serde_json::from_str(&json).ok()?;
+    let phon = normalize_shortcut_phonetics(norm);
+    for base in [norm, phon.as_str()] {
+        let stripped = base
+            .strip_prefix("run shortcut ")
+            .or_else(|| base.strip_prefix("shortcut "))
+            .unwrap_or(base);
+        for candidate in [base, stripped] {
+            for (k, entry) in &file.shortcuts {
+                if normalize_voice_cmd(k) == candidate && !entry.vks.is_empty() {
+                    return Some((entry.label.clone(), entry.vks.clone()));
+                }
+            }
+        }
+    }
+    None
+}
+
+fn collapse_repeated_phrase(norm: &str) -> String {
+    let words: Vec<&str> = norm.split_whitespace().collect();
+    let n = words.len();
+    for period in 1..=(n / 2) {
+        if words[..period] == words[period..(period * 2).min(n)] {
+            return words[..period].join(" ");
+        }
+    }
+    norm.to_string()
+}
+
+fn resolve_voice_shortcut(raw_text: &str) -> Option<(String, Vec<u16>)> {
+    let norm = normalize_voice_cmd(raw_text);
+    if let Some(hit) = resolve_shortcut_phrase(&norm) {
+        return Some(hit);
+    }
+    let collapsed = collapse_repeated_phrase(&norm);
+    if collapsed != norm {
+        if let Some(hit) = resolve_shortcut_phrase(&collapsed) {
+            return Some(hit);
+        }
+    }
+    if let Some(first_seg) = raw_text.split([',', '.', ';', '\n']).next() {
+        let seg_norm = normalize_voice_cmd(first_seg);
+        if !seg_norm.is_empty() && seg_norm != norm {
+            return resolve_shortcut_phrase(&seg_norm);
+        }
+    }
+    None
+}
+
 fn stop_and_transcribe_impl(app: &AppHandle, state: &SharedState) {
     let active = { rec_session().lock().take() };
     state.voice_recording.store(false, Ordering::SeqCst);
@@ -853,6 +1177,7 @@ fn stop_and_transcribe_impl(app: &AppHandle, state: &SharedState) {
     };
     active.stop_flag.store(true, Ordering::Relaxed);
 
+    let shortcut_mode = active.shortcut_mode;
     let duration_s = active.started_at.elapsed().as_secs_f32();
     let src_rate = active.sample_rate;
     active.capture_gate.store(false, Ordering::SeqCst);
@@ -899,45 +1224,86 @@ fn stop_and_transcribe_impl(app: &AppHandle, state: &SharedState) {
     let state_w = state.clone();
     thread::spawn(move || {
         let audio_16k = resample_to_16khz(&raw_samples, src_rate);
-        match run_whisper_inference(&state_w, &audio_16k) {
+        match run_whisper_inference(&state_w, &audio_16k, shortcut_mode) {
             Ok(raw_text) => {
-                let final_text = state_w.compiled_aliases.read().apply(&raw_text);
-                if final_text.is_empty() {
-                    state_w.log_and_emit(&app_w, "voice", "No speech detected.");
-                    hide_voice_hud(&app_w);
+                if shortcut_mode {
+                    if let Some((label, vks)) = resolve_voice_shortcut(&raw_text) {
+                        input_sim::send_vk_chord(&vks);
+                        state_w.log_and_emit(
+                            &app_w,
+                            "voice",
+                            format!("Shortcut ({duration_s:.1}s): {label} [from: {raw_text}]"),
+                        );
+                        show_voice_hud(
+                            &app_w,
+                            &VoiceHudPayload {
+                                phase: "inserted".into(),
+                                text: format!("Shortcut: {label}"),
+                                elapsed_s: duration_s,
+                            },
+                        );
+                        thread::sleep(Duration::from_millis(1200));
+                        if !state_w.voice_recording.load(Ordering::Relaxed) {
+                            hide_voice_hud(&app_w);
+                        }
+                    } else {
+                        state_w.log_and_emit(
+                            &app_w,
+                            "voice",
+                            format!("Shortcut discarded (no match): {raw_text}"),
+                        );
+                        show_voice_hud(
+                            &app_w,
+                            &VoiceHudPayload {
+                                phase: "error".into(),
+                                text: "No matching shortcut".into(),
+                                elapsed_s: duration_s,
+                            },
+                        );
+                        thread::sleep(Duration::from_millis(1200));
+                        if !state_w.voice_recording.load(Ordering::Relaxed) {
+                            hide_voice_hud(&app_w);
+                        }
+                    }
                 } else {
-                    let inserted = input_sim::insert_transcript(
-                        &final_text,
-                        method,
-                        delay_ms,
-                        restore_clip,
-                    );
-                    state_w.add_transcript(
-                        &app_w,
-                        TranscriptEntry {
-                            timestamp: chrono::Local::now().format("%H:%M:%S").to_string(),
-                            raw_text,
-                            final_text: final_text.clone(),
-                            duration_s,
-                            inserted,
-                        },
-                    );
-                    state_w.log_and_emit(
-                        &app_w,
-                        "voice",
-                        format!("Dictated ({duration_s:.1}s): {final_text}"),
-                    );
-                    show_voice_hud(
-                        &app_w,
-                        &VoiceHudPayload {
-                            phase: "inserted".into(),
-                            text: final_text,
-                            elapsed_s: duration_s,
-                        },
-                    );
-                    thread::sleep(Duration::from_millis(1400));
-                    if !state_w.voice_recording.load(Ordering::Relaxed) {
+                    let final_text = state_w.compiled_aliases.read().apply(&raw_text);
+                    if final_text.is_empty() {
+                        state_w.log_and_emit(&app_w, "voice", "No speech detected.");
                         hide_voice_hud(&app_w);
+                    } else {
+                        let inserted = input_sim::insert_transcript(
+                            &final_text,
+                            method,
+                            delay_ms,
+                            restore_clip,
+                        );
+                        state_w.add_transcript(
+                            &app_w,
+                            TranscriptEntry {
+                                timestamp: chrono::Local::now().format("%H:%M:%S").to_string(),
+                                raw_text,
+                                final_text: final_text.clone(),
+                                duration_s,
+                                inserted,
+                            },
+                        );
+                        state_w.log_and_emit(
+                            &app_w,
+                            "voice",
+                            format!("Dictated ({duration_s:.1}s): {final_text}"),
+                        );
+                        show_voice_hud(
+                            &app_w,
+                            &VoiceHudPayload {
+                                phase: "inserted".into(),
+                                text: final_text,
+                                elapsed_s: duration_s,
+                            },
+                        );
+                        thread::sleep(Duration::from_millis(1400));
+                        if !state_w.voice_recording.load(Ordering::Relaxed) {
+                            hide_voice_hud(&app_w);
+                        }
                     }
                 }
             }
@@ -964,7 +1330,7 @@ fn stop_and_transcribe_impl(app: &AppHandle, state: &SharedState) {
 
 #[derive(Debug)]
 enum VoiceCmd {
-    Press(String),
+    Press(String, bool),
     Release,
     ToggleWheel,
     WheelNav(isize),
@@ -985,14 +1351,14 @@ pub fn spawn_voice_worker(app: AppHandle, state: SharedState) {
         .spawn(move || {
             for cmd in rx {
                 match cmd {
-                    VoiceCmd::Press(src) => {
+                    VoiceCmd::Press(src, shortcut_mode) => {
                         let mode = state_worker.settings.read().voice_hotkey_mode;
                         if mode == HotkeyMode::Toggle
                             && state_worker.voice_recording.load(Ordering::SeqCst)
                         {
                             stop_and_transcribe_impl(&app, &state_worker);
                         } else {
-                            start_recording(&app, &state_worker, &src);
+                            start_recording(&app, &state_worker, &src, shortcut_mode);
                         }
                     }
                     VoiceCmd::Release => {
@@ -1034,11 +1400,23 @@ pub fn spawn_voice_worker(app: AppHandle, state: SharedState) {
 
 pub fn on_trigger_press(_app: &AppHandle, _state: &SharedState, source: &str) {
     if let Some(tx) = VOICE_TX.get() {
-        let _ = tx.send(VoiceCmd::Press(source.to_string()));
+        let _ = tx.send(VoiceCmd::Press(source.to_string(), false));
     }
 }
 
 pub fn on_trigger_release(_app: &AppHandle, _state: &SharedState) {
+    if let Some(tx) = VOICE_TX.get() {
+        let _ = tx.send(VoiceCmd::Release);
+    }
+}
+
+pub fn on_shortcut_press(_app: &AppHandle, _state: &SharedState, source: &str) {
+    if let Some(tx) = VOICE_TX.get() {
+        let _ = tx.send(VoiceCmd::Press(source.to_string(), true));
+    }
+}
+
+pub fn on_shortcut_release(_app: &AppHandle, _state: &SharedState) {
     if let Some(tx) = VOICE_TX.get() {
         let _ = tx.send(VoiceCmd::Release);
     }
@@ -1202,13 +1580,16 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, wparam: WPARAM, lparam: LP
                             CAPTURE_ARMED.store(false, Ordering::SeqCst);
                             let label = vk_to_label(mod_vk);
                             if let Some(app) = CAPTURE_APP.get() {
-                                let _ = app.emit(
-                                    "key-captured",
-                                    CapturedKeyPayload {
-                                        vks: vec![mod_vk],
-                                        label,
-                                    },
-                                );
+                                let app_c = app.clone();
+                                thread::spawn(move || {
+                                    let _ = app_c.emit(
+                                        "key-captured",
+                                        CapturedKeyPayload {
+                                            vks: vec![mod_vk],
+                                            label,
+                                        },
+                                    );
+                                });
                             }
                         }
                         return LRESULT(1);
@@ -1226,7 +1607,10 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, wparam: WPARAM, lparam: LP
                         .join("+");
                     CAPTURE_ARMED.store(false, Ordering::SeqCst);
                     if let Some(app) = CAPTURE_APP.get() {
-                        let _ = app.emit("key-captured", CapturedKeyPayload { vks, label });
+                        let app_c = app.clone();
+                        thread::spawn(move || {
+                            let _ = app_c.emit("key-captured", CapturedKeyPayload { vks, label });
+                        });
                     }
                     return LRESULT(1);
                 }
@@ -1285,7 +1669,7 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, wparam: WPARAM, lparam: LP
                         if is_down {
                             if !SUPPRESSED_DOWN.swap(true, Ordering::SeqCst) {
                                 if let Some(tx) = VOICE_TX.get() {
-                                    let _ = tx.send(VoiceCmd::Press("F9".into()));
+                                    let _ = tx.send(VoiceCmd::Press("F9".into(), false));
                                 }
                             }
                             return LRESULT(1);
@@ -1309,7 +1693,8 @@ fn spawn_keyboard_hook(state: SharedState) {
     thread::Builder::new()
         .name("ll-keyboard-hook".into())
         .spawn(|| unsafe {
-            let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(ll_keyboard_proc), HMODULE(std::ptr::null_mut()), 0);
+            let hmod = GetModuleHandleW(None).unwrap_or(HMODULE(std::ptr::null_mut()));
+            let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(ll_keyboard_proc), hmod, 0);
             if let Ok(hh) = hook {
                 let _ = HOOK_HANDLE.set(hh.0 as usize);
                 let mut msg = MSG::default();
@@ -1318,6 +1703,8 @@ fn spawn_keyboard_hook(state: SharedState) {
                     DispatchMessageW(&msg);
                 }
                 let _ = UnhookWindowsHookEx(hh);
+            } else {
+                eprintln!("SetWindowsHookExW(WH_KEYBOARD_LL) failed: {:?}", hook.err());
             }
         })
         .expect("spawn keyboard hook thread");

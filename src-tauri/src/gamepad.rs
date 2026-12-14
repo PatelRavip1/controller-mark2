@@ -32,6 +32,8 @@ pub enum BindingAction {
     MouseButton { button: String },
     ToggleWheel,
     VoiceHold,
+    VoiceShortcut,
+    LayerShift,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -44,6 +46,41 @@ pub struct ButtonBinding {
 
 fn default_mouse_on_right() -> bool {
     true
+}
+fn default_dpad_scroll() -> bool {
+    true
+}
+fn default_dpad_up() -> ButtonBinding {
+    ButtonBinding {
+        label: "Up".into(),
+        action: BindingAction::Key { vk: 0x26, label: "Up".into() },
+        turbo: false,
+        turbo_interval_ms: 0,
+    }
+}
+fn default_dpad_down() -> ButtonBinding {
+    ButtonBinding {
+        label: "Down".into(),
+        action: BindingAction::Key { vk: 0x28, label: "Down".into() },
+        turbo: false,
+        turbo_interval_ms: 0,
+    }
+}
+fn default_dpad_left() -> ButtonBinding {
+    ButtonBinding {
+        label: "Left".into(),
+        action: BindingAction::Key { vk: 0x25, label: "Left".into() },
+        turbo: false,
+        turbo_interval_ms: 0,
+    }
+}
+fn default_dpad_right() -> ButtonBinding {
+    ButtonBinding {
+        label: "Right".into(),
+        action: BindingAction::Key { vk: 0x27, label: "Right".into() },
+        turbo: false,
+        turbo_interval_ms: 0,
+    }
 }
 fn default_up_label() -> String {
     "Up".into()
@@ -91,6 +128,139 @@ pub struct DpadScrollConfig {
     pub interval_ms: u64,
 }
 
+fn default_true_bool() -> bool {
+    true
+}
+
+fn default_unbound() -> ButtonBinding {
+    ButtonBinding {
+        label: "Unbound".into(),
+        action: BindingAction::None,
+        turbo: false,
+        turbo_interval_ms: 0,
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Layer2Config {
+    #[serde(default = "default_true_bool")]
+    pub stick_scroll: bool,
+    pub dpad_scroll: bool,
+    pub dpad_up: ButtonBinding,
+    pub dpad_down: ButtonBinding,
+    pub dpad_left: ButtonBinding,
+    pub dpad_right: ButtonBinding,
+    pub stick_up_vk: u16,
+    pub stick_right_vk: u16,
+    pub stick_down_vk: u16,
+    pub stick_left_vk: u16,
+    pub stick_up_label: String,
+    pub stick_right_label: String,
+    pub stick_down_label: String,
+    pub stick_left_label: String,
+    pub rt: ButtonBinding,
+    pub a: ButtonBinding,
+    pub b: ButtonBinding,
+    pub x: ButtonBinding,
+    pub y: ButtonBinding,
+    pub lb: ButtonBinding,
+    pub rb: ButtonBinding,
+    pub l3: ButtonBinding,
+    pub r3: ButtonBinding,
+    pub view: ButtonBinding,
+    pub menu: ButtonBinding,
+    pub guide: ButtonBinding,
+}
+
+impl Default for Layer2Config {
+    fn default() -> Self {
+        Self {
+            stick_scroll: true,
+            dpad_scroll: false,
+            dpad_up: ButtonBinding {
+                label: "PageUp".into(),
+                action: BindingAction::Key { vk: 0x21, label: "PageUp".into() },
+                turbo: false,
+                turbo_interval_ms: 0,
+            },
+            dpad_down: ButtonBinding {
+                label: "PageDown".into(),
+                action: BindingAction::Key { vk: 0x22, label: "PageDown".into() },
+                turbo: false,
+                turbo_interval_ms: 0,
+            },
+            dpad_left: ButtonBinding {
+                label: "Home".into(),
+                action: BindingAction::Key { vk: 0x24, label: "Home".into() },
+                turbo: false,
+                turbo_interval_ms: 0,
+            },
+            dpad_right: ButtonBinding {
+                label: "End".into(),
+                action: BindingAction::Key { vk: 0x23, label: "End".into() },
+                turbo: false,
+                turbo_interval_ms: 0,
+            },
+            stick_up_vk: 0x21,
+            stick_right_vk: 0x23,
+            stick_down_vk: 0x22,
+            stick_left_vk: 0x24,
+            stick_up_label: "PageUp".into(),
+            stick_right_label: "End".into(),
+            stick_down_label: "PageDown".into(),
+            stick_left_label: "Home".into(),
+            rt: ButtonBinding {
+                label: "Middle Click".into(),
+                action: BindingAction::MouseButton { button: "middle".into() },
+                turbo: false,
+                turbo_interval_ms: 0,
+            },
+            a: ButtonBinding {
+                label: "Ctrl+C".into(),
+                action: BindingAction::KeyChord { vks: vec![0xA2, 0x43], label: "Ctrl+C".into() },
+                turbo: false,
+                turbo_interval_ms: 0,
+            },
+            b: ButtonBinding {
+                label: "Alt+Tab".into(),
+                action: BindingAction::KeyChord { vks: vec![0xA4, 0x09], label: "Alt+Tab".into() },
+                turbo: false,
+                turbo_interval_ms: 0,
+            },
+            x: ButtonBinding {
+                label: "Delete".into(),
+                action: BindingAction::Key { vk: 0x2E, label: "Del".into() },
+                turbo: true,
+                turbo_interval_ms: 120,
+            },
+            y: ButtonBinding {
+                label: "Ctrl+V".into(),
+                action: BindingAction::KeyChord { vks: vec![0xA2, 0x56], label: "Ctrl+V".into() },
+                turbo: false,
+                turbo_interval_ms: 0,
+            },
+            lb: ButtonBinding {
+                label: "Voice Shortcut".into(),
+                action: BindingAction::VoiceShortcut,
+                turbo: false,
+                turbo_interval_ms: 0,
+            },
+            rb: ButtonBinding {
+                label: "Ctrl+Y".into(),
+                action: BindingAction::KeyChord { vks: vec![0xA2, 0x59], label: "Ctrl+Y".into() },
+                turbo: false,
+                turbo_interval_ms: 0,
+            },
+            l3: default_unbound(),
+            r3: default_unbound(),
+            view: default_unbound(),
+            menu: default_unbound(),
+            guide: default_unbound(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ControllerProfile {
     pub name: String,
@@ -99,6 +269,16 @@ pub struct ControllerProfile {
     pub left_stick: LeftStickMouseConfig,
     pub right_stick: StickArrowsConfig,
     pub dpad: DpadScrollConfig,
+    #[serde(default = "default_dpad_scroll")]
+    pub dpad_scroll: bool,
+    #[serde(default = "default_dpad_up")]
+    pub dpad_up: ButtonBinding,
+    #[serde(default = "default_dpad_down")]
+    pub dpad_down: ButtonBinding,
+    #[serde(default = "default_dpad_left")]
+    pub dpad_left: ButtonBinding,
+    #[serde(default = "default_dpad_right")]
+    pub dpad_right: ButtonBinding,
     pub trigger_dead_zone: i32,
     pub lt: ButtonBinding,
     pub rt: ButtonBinding,
@@ -113,6 +293,8 @@ pub struct ControllerProfile {
     pub view: ButtonBinding,
     pub menu: ButtonBinding,
     pub guide: ButtonBinding,
+    #[serde(default)]
+    pub layer2: Layer2Config,
 }
 
 impl ControllerProfile {
@@ -143,6 +325,11 @@ impl ControllerProfile {
                 wheel_speed: 12,
                 interval_ms: 28,
             },
+            dpad_scroll: true,
+            dpad_up: default_dpad_up(),
+            dpad_down: default_dpad_down(),
+            dpad_left: default_dpad_left(),
+            dpad_right: default_dpad_right(),
             trigger_dead_zone: 2000,
             lt: ButtonBinding {
                 label: "Right Click".into(),
@@ -252,6 +439,7 @@ impl ControllerProfile {
                 turbo: false,
                 turbo_interval_ms: 0,
             },
+            layer2: Layer2Config::default(),
         }
     }
 }
@@ -269,6 +457,7 @@ pub struct GamepadTelemetry {
     pub rt: u8,
     pub buttons: u16,
     pub mapper_active: bool,
+    pub active_layer: u8,
 }
 
 #[repr(C)]
@@ -354,7 +543,7 @@ pub fn compute_mouse_delta(
 #[derive(Default)]
 struct ButtonRuntime {
     was_down: bool,
-    last_turbo: Option<Instant>,
+    next_turbo: Option<Instant>,
     held_vk: Option<u16>,
     held_mouse: Option<MouseBtn>,
 }
@@ -368,7 +557,7 @@ impl ButtonRuntime {
             input_sim::mouse_button(mb, false);
         }
         self.was_down = false;
-        self.last_turbo = None;
+        self.next_turbo = None;
     }
 
     fn update(
@@ -386,7 +575,7 @@ impl ButtonRuntime {
 
         if down && !self.was_down {
             self.was_down = true;
-            self.last_turbo = Some(now);
+            self.next_turbo = Some(now + Duration::from_millis(1000));
 
             if (is_lt || is_x) && wheel_open {
                 wheel::go_back(app, state);
@@ -429,14 +618,16 @@ impl ButtonRuntime {
                 BindingAction::VoiceHold => {
                     voice::on_trigger_press(app, state, "LB");
                 }
+                BindingAction::VoiceShortcut => {
+                    voice::on_shortcut_press(app, state, "LB (L2)");
+                }
+                BindingAction::LayerShift => {}
             }
         } else if down && self.was_down {
             if !wheel_open && binding.turbo && binding.turbo_interval_ms > 0 {
-                if let Some(last) = self.last_turbo {
-                    if now.duration_since(last)
-                        >= Duration::from_millis(binding.turbo_interval_ms)
-                    {
-                        self.last_turbo = Some(now);
+                if let Some(next_at) = self.next_turbo {
+                    if now >= next_at {
+                        self.next_turbo = Some(now + Duration::from_millis(binding.turbo_interval_ms));
                         if let BindingAction::Key { vk, .. } = &binding.action {
                             input_sim::tap_vk(*vk);
                         }
@@ -445,7 +636,7 @@ impl ButtonRuntime {
             }
         } else if !down && self.was_down {
             self.was_down = false;
-            self.last_turbo = None;
+            self.next_turbo = None;
             if let Some(vk) = self.held_vk.take() {
                 input_sim::send_vk(vk, false);
             }
@@ -454,12 +645,18 @@ impl ButtonRuntime {
             }
             if matches!(binding.action, BindingAction::VoiceHold) {
                 voice::on_trigger_release(app, state);
+            } else if matches!(binding.action, BindingAction::VoiceShortcut) {
+                voice::on_shortcut_release(app, state);
             }
         }
     }
 }
 
 struct MapperRuntime {
+    base_layer: u8,
+    effective_layer: u8,
+    lt_layer_pressed_at: Option<Instant>,
+    lt_layer_used_other: bool,
     rem_x: f64,
     rem_y: f64,
     last_scroll: Option<Instant>,
@@ -467,6 +664,10 @@ struct MapperRuntime {
     rs_right: Option<Instant>,
     rs_down: Option<Instant>,
     rs_left: Option<Instant>,
+    dpad_up: ButtonRuntime,
+    dpad_down: ButtonRuntime,
+    dpad_left: ButtonRuntime,
+    dpad_right: ButtonRuntime,
     lt: ButtonRuntime,
     rt: ButtonRuntime,
     a: ButtonRuntime,
@@ -485,6 +686,10 @@ struct MapperRuntime {
 impl Default for MapperRuntime {
     fn default() -> Self {
         Self {
+            base_layer: 0,
+            effective_layer: 0,
+            lt_layer_pressed_at: None,
+            lt_layer_used_other: false,
             rem_x: 0.0,
             rem_y: 0.0,
             last_scroll: None,
@@ -492,6 +697,10 @@ impl Default for MapperRuntime {
             rs_right: None,
             rs_down: None,
             rs_left: None,
+            dpad_up: ButtonRuntime::default(),
+            dpad_down: ButtonRuntime::default(),
+            dpad_left: ButtonRuntime::default(),
+            dpad_right: ButtonRuntime::default(),
             lt: ButtonRuntime::default(),
             rt: ButtonRuntime::default(),
             a: ButtonRuntime::default(),
@@ -510,15 +719,16 @@ impl Default for MapperRuntime {
 }
 
 impl MapperRuntime {
-    fn release_all(&mut self) {
-        self.rem_x = 0.0;
-        self.rem_y = 0.0;
+    fn release_layer_inputs(&mut self) {
         self.last_scroll = None;
         self.rs_up = None;
         self.rs_right = None;
         self.rs_down = None;
         self.rs_left = None;
-        self.lt.release_any();
+        self.dpad_up.release_any();
+        self.dpad_down.release_any();
+        self.dpad_left.release_any();
+        self.dpad_right.release_any();
         self.rt.release_any();
         self.a.release_any();
         self.b.release_any();
@@ -531,6 +741,17 @@ impl MapperRuntime {
         self.view.release_any();
         self.menu.release_any();
         self.guide.release_any();
+    }
+
+    fn release_all(&mut self) {
+        self.base_layer = 0;
+        self.effective_layer = 0;
+        self.lt_layer_pressed_at = None;
+        self.lt_layer_used_other = false;
+        self.rem_x = 0.0;
+        self.rem_y = 0.0;
+        self.lt.release_any();
+        self.release_layer_inputs();
     }
 }
 
@@ -598,11 +819,36 @@ pub fn spawn_gamepad_loop(app: AppHandle, state: SharedState) {
             let mut active_slot: Option<u32> = None;
             let mut last_tick = Instant::now();
             let mut last_telemetry = Instant::now();
+            let mut last_cfg_check = Instant::now();
+            let mut last_mappings_mtime = crate::config::external_mappings_path()
+                .and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
 
             loop {
                 let tick_start = Instant::now();
                 let dt_s = tick_start.duration_since(last_tick).as_secs_f64().clamp(0.001, 0.05);
                 last_tick = tick_start;
+
+                if tick_start.duration_since(last_cfg_check) >= Duration::from_millis(500) {
+                    last_cfg_check = tick_start;
+                    if let Some(mpath) = crate::config::external_mappings_path() {
+                        if let Ok(mtime) = std::fs::metadata(&mpath).and_then(|m| m.modified()) {
+                            if last_mappings_mtime != Some(mtime) {
+                                last_mappings_mtime = Some(mtime);
+                                if let Ok(raw_json) = std::fs::read_to_string(&mpath) {
+                                    if let Ok(parsed) = serde_json::from_str::<ControllerProfile>(&raw_json) {
+                                        *state.profile.write() = parsed.clone();
+                                        let _ = std::fs::write(
+                                            crate::config::config_dir().join("profile.json"),
+                                            serde_json::to_string_pretty(&parsed).unwrap_or(raw_json),
+                                        );
+                                        let _ = app.emit("profile-reloaded", &parsed);
+                                        state.log_and_emit(&app, "system", "Reloaded controller mappings from mappings.json.");
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
 
                 let mut raw = RawXInputState::default();
                 let mut found_slot: Option<u32> = None;
@@ -648,79 +894,218 @@ pub fn spawn_gamepad_loop(app: AppHandle, state: SharedState) {
                         (g.lx, g.ly, g.rx, g.ry)
                     };
 
-                    // 1. Mouse Stick -> Mouse Cursor
-                    let (dx, dy) = compute_mouse_delta(
-                        mouse_x,
-                        mouse_y,
-                        &profile.left_stick,
-                        dt_s,
-                        &mut rt.rem_x,
-                        &mut rt.rem_y,
-                    );
-                    if dx != 0 || dy != 0 {
-                        input_sim::move_mouse_relative(dx, dy);
-                    }
+                    let wheel_open = state.wheel_open.load(Ordering::Relaxed);
 
-                    // 2. Arrow Stick -> Navigate Wheel when open, or Up/Right/Down/Left Keys
-                    let r_dz = profile.right_stick.dead_zone;
-                    let r_turbo = profile.right_stick.turbo_interval_ms;
-                    if state.wheel_open.load(Ordering::Relaxed) {
-                        handle_wheel_dir(arrow_y as i32 > r_dz, &mut rt.rs_up, -1, r_turbo, tick_start, &app, &state);
-                        handle_wheel_dir((arrow_x as i32) > r_dz, &mut rt.rs_right, 1, r_turbo, tick_start, &app, &state);
-                        handle_wheel_dir((arrow_y as i32) < -r_dz, &mut rt.rs_down, 1, r_turbo, tick_start, &app, &state);
-                        handle_wheel_dir((arrow_x as i32) < -r_dz, &mut rt.rs_left, -1, r_turbo, tick_start, &app, &state);
-                    } else {
-                        handle_turbo_dir(arrow_y as i32 > r_dz, &mut rt.rs_up, profile.right_stick.up_vk, r_turbo, tick_start);
-                        handle_turbo_dir((arrow_x as i32) > r_dz, &mut rt.rs_right, profile.right_stick.right_vk, r_turbo, tick_start);
-                        handle_turbo_dir((arrow_y as i32) < -r_dz, &mut rt.rs_down, profile.right_stick.down_vk, r_turbo, tick_start);
-                        handle_turbo_dir((arrow_x as i32) < -r_dz, &mut rt.rs_left, profile.right_stick.left_vk, r_turbo, tick_start);
-                    }
-
-                    // 3. D-Pad -> Mouse Scroll Wheel
-                    let d_up = (g.buttons & 0x0001) != 0;
-                    let d_down = (g.buttons & 0x0002) != 0;
-                    let d_left = (g.buttons & 0x0004) != 0;
-                    let d_right = (g.buttons & 0x0008) != 0;
-                    if d_up || d_down || d_left || d_right {
-                        let should_scroll = match rt.last_scroll {
-                            None => true,
-                            Some(prev) => {
-                                tick_start.duration_since(prev)
-                                    >= Duration::from_millis(profile.dpad.interval_ms.max(16))
-                            }
-                        };
-                        if should_scroll {
-                            rt.last_scroll = Some(tick_start);
-                            let step = profile.dpad.wheel_speed * 10;
-                            let v = if d_up { step } else if d_down { -step } else { 0 };
-                            let h = if d_right { step } else if d_left { -step } else { 0 };
-                            input_sim::mouse_scroll(v, h);
-                        }
-                    } else {
-                        rt.last_scroll = None;
-                    }
-
-                    // 4. Triggers with hysteresis (deadzone scaled from 16-bit amgp range 0..32767 to u8 0..255)
+                    // 0. Triggers & Layer Shift (LT Tap = Toggle Layer 1/2, LT Hold = Quick Dip into other layer)
                     let trig_thresh = ((profile.trigger_dead_zone.max(0) * 255) / 32767).clamp(15, 250) as u8;
                     let trig_rel = trig_thresh.saturating_sub(12).max(5);
                     let lt_down = if rt.lt.was_down { g.lt >= trig_rel } else { g.lt >= trig_thresh };
                     let rt_down = if rt.rt.was_down { g.rt >= trig_rel } else { g.rt >= trig_thresh };
-                    rt.lt.update(lt_down, &profile.lt, tick_start, &app, &state, true, false, false);
-                    rt.rt.update(rt_down, &profile.rt, tick_start, &app, &state, false, false, false);
 
-                    // 5. Face, Shoulder, Thumb, Center Buttons
+                    if matches!(profile.lt.action, BindingAction::LayerShift) {
+                        if lt_down && !rt.lt.was_down {
+                            rt.lt.was_down = true;
+                            if wheel_open {
+                                wheel::go_back(&app, &state);
+                                rt.lt_layer_pressed_at = None;
+                            } else {
+                                rt.lt_layer_pressed_at = Some(tick_start);
+                                rt.lt_layer_used_other = false;
+                                rt.release_layer_inputs();
+                                rt.effective_layer = rt.base_layer ^ 1;
+                            }
+                        } else if lt_down && rt.lt.was_down {
+                            if let Some(pressed_at) = rt.lt_layer_pressed_at {
+                                let dpad_any = (g.buttons & 0x000F) != 0;
+                                let btn_any = (g.buttons & 0xF3F0) != 0;
+                                let stick_any = (arrow_x as i32).abs() > profile.right_stick.dead_zone
+                                    || (arrow_y as i32).abs() > profile.right_stick.dead_zone;
+                                if rt_down || dpad_any || btn_any || stick_any {
+                                    rt.lt_layer_used_other = true;
+                                }
+                                if tick_start.duration_since(pressed_at) >= Duration::from_millis(280) {
+                                    rt.lt_layer_used_other = true;
+                                }
+                            }
+                        } else if !lt_down && rt.lt.was_down {
+                            rt.lt.was_down = false;
+                            if let Some(pressed_at) = rt.lt_layer_pressed_at.take() {
+                                let is_tap = !rt.lt_layer_used_other
+                                    && tick_start.duration_since(pressed_at) < Duration::from_millis(280);
+                                rt.release_layer_inputs();
+                                if is_tap {
+                                    rt.base_layer ^= 1;
+                                }
+                                rt.effective_layer = rt.base_layer;
+                            }
+                        }
+                    } else {
+                        rt.lt.update(lt_down, &profile.lt, tick_start, &app, &state, true, false, false);
+                    }
+
+                    let use_l2 = rt.effective_layer == 1;
+
+                    // 1. Mouse Stick -> Mouse Cursor (disabled while Shortcut Wheel is open)
+                    if !wheel_open {
+                        let (dx, dy) = compute_mouse_delta(
+                            mouse_x,
+                            mouse_y,
+                            &profile.left_stick,
+                            dt_s,
+                            &mut rt.rem_x,
+                            &mut rt.rem_y,
+                        );
+                        if dx != 0 || dy != 0 {
+                            input_sim::move_mouse_relative(dx, dy);
+                        }
+                    } else {
+                        rt.rem_x = 0.0;
+                        rt.rem_y = 0.0;
+                    }
+
+                    // 2. Arrow Stick -> Navigate Wheel when open, Mouse Scroll on Layer 2 if enabled, or Directional Keys
+                    let r_dz = profile.right_stick.dead_zone;
+                    let r_turbo = profile.right_stick.turbo_interval_ms;
+                    let (s_up, s_right, s_down, s_left) = if use_l2 {
+                        (
+                            profile.layer2.stick_up_vk,
+                            profile.layer2.stick_right_vk,
+                            profile.layer2.stick_down_vk,
+                            profile.layer2.stick_left_vk,
+                        )
+                    } else {
+                        (
+                            profile.right_stick.up_vk,
+                            profile.right_stick.right_vk,
+                            profile.right_stick.down_vk,
+                            profile.right_stick.left_vk,
+                        )
+                    };
+                    if wheel_open {
+                        handle_wheel_dir(arrow_y as i32 > r_dz, &mut rt.rs_up, -1, r_turbo, tick_start, &app, &state);
+                        handle_wheel_dir((arrow_x as i32) > r_dz, &mut rt.rs_right, 1, r_turbo, tick_start, &app, &state);
+                        handle_wheel_dir((arrow_y as i32) < -r_dz, &mut rt.rs_down, 1, r_turbo, tick_start, &app, &state);
+                        handle_wheel_dir((arrow_x as i32) < -r_dz, &mut rt.rs_left, -1, r_turbo, tick_start, &app, &state);
+                    } else if use_l2 && profile.layer2.stick_scroll {
+                        rt.rs_up = None;
+                        rt.rs_right = None;
+                        rt.rs_down = None;
+                        rt.rs_left = None;
+                        let ax = arrow_x as i32;
+                        let ay = arrow_y as i32;
+                        if ax.abs() > r_dz || ay.abs() > r_dz {
+                            let should_scroll = match rt.last_scroll {
+                                None => true,
+                                Some(prev) => {
+                                    tick_start.duration_since(prev)
+                                        >= Duration::from_millis(profile.dpad.interval_ms.max(16))
+                                }
+                            };
+                            if should_scroll {
+                                rt.last_scroll = Some(tick_start);
+                                let step = profile.dpad.wheel_speed * 10;
+                                let v = if ay > r_dz { step } else if ay < -r_dz { -step } else { 0 };
+                                let h = if ax > r_dz { step } else if ax < -r_dz { -step } else { 0 };
+                                input_sim::mouse_scroll(v, h);
+                            }
+                        } else if !profile.layer2.dpad_scroll {
+                            rt.last_scroll = None;
+                        }
+                    } else {
+                        handle_turbo_dir(arrow_y as i32 > r_dz, &mut rt.rs_up, s_up, r_turbo, tick_start);
+                        handle_turbo_dir((arrow_x as i32) > r_dz, &mut rt.rs_right, s_right, r_turbo, tick_start);
+                        handle_turbo_dir((arrow_y as i32) < -r_dz, &mut rt.rs_down, s_down, r_turbo, tick_start);
+                        handle_turbo_dir((arrow_x as i32) < -r_dz, &mut rt.rs_left, s_left, r_turbo, tick_start);
+                    }
+
+                    // 3. D-Pad -> Mouse Scroll Wheel or Custom Button Mappings (per active layer)
+                    let d_up = (g.buttons & 0x0001) != 0;
+                    let d_down = (g.buttons & 0x0002) != 0;
+                    let d_left = (g.buttons & 0x0004) != 0;
+                    let d_right = (g.buttons & 0x0008) != 0;
+                    let dpad_scroll = if use_l2 { profile.layer2.dpad_scroll } else { profile.dpad_scroll };
+                    if dpad_scroll {
+                        rt.dpad_up.release_any();
+                        rt.dpad_down.release_any();
+                        rt.dpad_left.release_any();
+                        rt.dpad_right.release_any();
+                        if d_up || d_down || d_left || d_right {
+                            let should_scroll = match rt.last_scroll {
+                                None => true,
+                                Some(prev) => {
+                                    tick_start.duration_since(prev)
+                                        >= Duration::from_millis(profile.dpad.interval_ms.max(16))
+                                }
+                            };
+                            if should_scroll {
+                                rt.last_scroll = Some(tick_start);
+                                let step = profile.dpad.wheel_speed * 10;
+                                let v = if d_up { step } else if d_down { -step } else { 0 };
+                                let h = if d_right { step } else if d_left { -step } else { 0 };
+                                input_sim::mouse_scroll(v, h);
+                            }
+                        } else {
+                            rt.last_scroll = None;
+                        }
+                    } else {
+                        rt.last_scroll = None;
+                        let (du, dd, dl, dr) = if use_l2 {
+                            (&profile.layer2.dpad_up, &profile.layer2.dpad_down, &profile.layer2.dpad_left, &profile.layer2.dpad_right)
+                        } else {
+                            (&profile.dpad_up, &profile.dpad_down, &profile.dpad_left, &profile.dpad_right)
+                        };
+                        rt.dpad_up.update(d_up, du, tick_start, &app, &state, false, false, false);
+                        rt.dpad_down.update(d_down, dd, tick_start, &app, &state, false, false, false);
+                        rt.dpad_left.update(d_left, dl, tick_start, &app, &state, false, false, false);
+                        rt.dpad_right.update(d_right, dr, tick_start, &app, &state, false, false, false);
+                    }
+
+                    // 4. Right Trigger & Face, Shoulder, Thumb, Center Buttons (per active layer)
+                    let (b_rt, b_a, b_b, b_x, b_y, b_lb, b_rb, b_l3, b_r3, b_view, b_menu, b_guide) = if use_l2 {
+                        (
+                            &profile.layer2.rt,
+                            &profile.layer2.a,
+                            &profile.layer2.b,
+                            &profile.layer2.x,
+                            &profile.layer2.y,
+                            &profile.layer2.lb,
+                            &profile.layer2.rb,
+                            &profile.layer2.l3,
+                            &profile.layer2.r3,
+                            &profile.layer2.view,
+                            &profile.layer2.menu,
+                            &profile.layer2.guide,
+                        )
+                    } else {
+                        (
+                            &profile.rt,
+                            &profile.a,
+                            &profile.b,
+                            &profile.x,
+                            &profile.y,
+                            &profile.lb,
+                            &profile.rb,
+                            &profile.l3,
+                            &profile.r3,
+                            &profile.view,
+                            &profile.menu,
+                            &profile.guide,
+                        )
+                    };
+                    rt.rt.update(rt_down, b_rt, tick_start, &app, &state, false, false, false);
+
                     let btn = g.buttons;
-                    rt.a.update((btn & 0x1000) != 0, &profile.a, tick_start, &app, &state, false, false, false);
-                    rt.b.update((btn & 0x2000) != 0, &profile.b, tick_start, &app, &state, false, true, false);
-                    rt.x.update((btn & 0x4000) != 0, &profile.x, tick_start, &app, &state, false, false, true);
-                    rt.y.update((btn & 0x8000) != 0, &profile.y, tick_start, &app, &state, false, false, false);
-                    rt.lb.update((btn & 0x0100) != 0, &profile.lb, tick_start, &app, &state, false, false, false);
-                    rt.rb.update((btn & 0x0200) != 0, &profile.rb, tick_start, &app, &state, false, false, false);
-                    rt.l3.update((btn & 0x0040) != 0, &profile.l3, tick_start, &app, &state, false, false, false);
-                    rt.r3.update((btn & 0x0080) != 0, &profile.r3, tick_start, &app, &state, false, false, false);
-                    rt.view.update((btn & 0x0020) != 0, &profile.view, tick_start, &app, &state, false, false, false);
-                    rt.menu.update((btn & 0x0010) != 0, &profile.menu, tick_start, &app, &state, false, false, false);
-                    rt.guide.update((btn & 0x0400) != 0, &profile.guide, tick_start, &app, &state, false, false, false);
+                    rt.a.update((btn & 0x1000) != 0, b_a, tick_start, &app, &state, false, false, false);
+                    rt.b.update((btn & 0x2000) != 0, b_b, tick_start, &app, &state, false, true, false);
+                    rt.x.update((btn & 0x4000) != 0, b_x, tick_start, &app, &state, false, false, true);
+                    rt.y.update((btn & 0x8000) != 0, b_y, tick_start, &app, &state, false, false, false);
+                    rt.lb.update((btn & 0x0100) != 0, b_lb, tick_start, &app, &state, false, false, false);
+                    rt.rb.update((btn & 0x0200) != 0, b_rb, tick_start, &app, &state, false, false, false);
+                    rt.l3.update((btn & 0x0040) != 0, b_l3, tick_start, &app, &state, false, false, false);
+                    rt.r3.update((btn & 0x0080) != 0, b_r3, tick_start, &app, &state, false, false, false);
+                    rt.view.update((btn & 0x0020) != 0, b_view, tick_start, &app, &state, false, false, false);
+                    rt.menu.update((btn & 0x0010) != 0, b_menu, tick_start, &app, &state, false, false, false);
+                    rt.guide.update((btn & 0x0400) != 0, b_guide, tick_start, &app, &state, false, false, false);
                 } else {
                     rt.release_all();
                 }
@@ -740,6 +1125,7 @@ pub fn spawn_gamepad_loop(app: AppHandle, state: SharedState) {
                         rt: g.rt,
                         buttons: g.buttons,
                         mapper_active,
+                        active_layer: rt.effective_layer + 1,
                     };
                     let _ = app.emit_to("main", "gamepad-telemetry", &tel);
                 }
