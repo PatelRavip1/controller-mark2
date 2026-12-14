@@ -1,12 +1,12 @@
-# Controller Mark 2 (`D:\controller mark2`)
+# Controller Mark 2
 
-**Controller Mark 2** is a unified, single-binary Rust + Tauri v2 Windows desktop application (`controller-mark2.exe`) that consolidates all four components from `D:\controller` into one seamless native process with a **macOS Sequoia Dark Mode** interface.
+**Controller Mark 2** is a unified, single-binary Rust + Tauri v2 Windows desktop application (`controller-mark2.exe`) that consolidates all four components from `controller` into one seamless native process with a **macOS Sequoia Dark Mode** interface.
 
 ---
 
 ## What Was Combined Into One Binary
 
-| Legacy Component (`D:\controller`) | Mark 2 Rust Module | What Changed |
+| Legacy Component | Mark 2 Rust Module | What Changed |
 | --- | --- | --- |
 | **AntiMicroX (`antimicrox.exe` + `.amgp` + VBS wrapper)** | `src-tauri/src/gamepad.rs`, `input_sim.rs` | Native **250 Hz XInput** loop (`xinput1_4.dll` ordinal `#100` `XInputGetStateEx`, enabling the **Guide** center button) + Win32 `SendInput`, preloaded with `EasySMX Daily Driver` and `.amgp` XML import. No `SDL_JOYSTICK_*` env hacks needed. |
 | **Kando (`Kando.exe` + `menus.json`)** | `src-tauri/src/wheel.rs`, `src/windows/WheelOverlay.tsx` | Frameless, transparent, non-focus-stealing (`WS_EX_NOACTIVATE`) radial shortcut overlay inside the same executable, preloaded with your entire `Daily Wheel` (including nested ergonomic letter keyboards), instant `View` / `Ctrl+Alt+Space` toggle, and `LT` / Right-Click back navigation. |
