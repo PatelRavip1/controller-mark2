@@ -59,6 +59,7 @@
     "ctrl s": { "label": "Ctrl+S", "vks": [162, 83] },
 
     "new tab": { "label": "Ctrl+T", "vks": [162, 84] },
+    "open tab": { "label": "Ctrl+T", "vks": [162, 84] },
     "control t": { "label": "Ctrl+T", "vks": [162, 84] },
     "ctrl t": { "label": "Ctrl+T", "vks": [162, 84] },
 
@@ -117,6 +118,8 @@
 
     "task manager": { "label": "Ctrl+Shift+Esc", "vks": [162, 160, 27] },
     "control shift escape": { "label": "Ctrl+Shift+Esc", "vks": [162, 160, 27] },
+    "ctrl shift escape": { "label": "Ctrl+Shift+Esc", "vks": [162, 160, 27] },
+    "ctrl shift esc": { "label": "Ctrl+Shift+Esc", "vks": [162, 160, 27] },
     "control shift exit": { "label": "Ctrl+Shift+Esc", "vks": [162, 160, 27] },
     "ctrl shift exit": { "label": "Ctrl+Shift+Esc", "vks": [162, 160, 27] },
 

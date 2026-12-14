@@ -23,11 +23,16 @@ impl AliasConfig {
             }
         }
         if !self.hotwords.is_empty() {
+            let prompt_low = self
+                .initial_prompt
+                .as_deref()
+                .unwrap_or("")
+                .to_lowercase();
             let hw = self
                 .hotwords
                 .iter()
                 .map(|s| s.trim())
-                .filter(|s| !s.is_empty())
+                .filter(|s| !s.is_empty() && !prompt_low.contains(&s.to_lowercase()))
                 .collect::<Vec<_>>()
                 .join(", ");
             if !hw.is_empty() {

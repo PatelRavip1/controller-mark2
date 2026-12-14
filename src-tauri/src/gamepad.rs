@@ -589,6 +589,20 @@ impl ButtonRuntime {
                 let _ = wheel::activate_selected(app, state);
                 return;
             }
+            if state.shortcut_builder_active.load(Ordering::SeqCst) {
+                if matches!(&binding.action, BindingAction::Key { vk: 0x0D, .. }) {
+                    voice::confirm_shortcut_builder();
+                    return;
+                }
+                if is_x || matches!(&binding.action, BindingAction::Key { vk: 0x08, .. }) {
+                    voice::undo_shortcut_builder();
+                    return;
+                }
+                if is_b || matches!(&binding.action, BindingAction::Key { vk: 0x1B, .. }) {
+                    voice::cancel_shortcut_builder();
+                    return;
+                }
+            }
 
             match &binding.action {
                 BindingAction::None => {}

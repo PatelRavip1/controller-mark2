@@ -269,7 +269,7 @@ export interface WheelViewState {
 }
 
 export interface VoiceHudPayload {
-  phase: "listening" | "transcribing" | "inserted" | "error" | "idle";
+  phase: "listening" | "transcribing" | "inserted" | "error" | "idle" | "shortcut";
   text: string;
   elapsedS: number;
 }

@@ -514,19 +514,118 @@ pub fn resample_to_16khz(input: &[f32], src_rate: u32) -> Vec<f32> {
     out
 }
 
+fn trim_silence_16k(samples: &[f32]) -> &[f32] {
+    if samples.is_empty() {
+        return samples;
+    }
+    const CHUNK: usize = 160; // 10ms at 16 kHz
+    const PAD: usize = 2400;  // 150ms margin around speech
+    const RMS_THOLD: f32 = 0.008;
+    const PEAK_THOLD: f32 = 0.02;
+
+    let mut first_active: Option<usize> = None;
+    let mut last_active: usize = 0;
+    for (idx, chunk) in samples.chunks(CHUNK).enumerate() {
+        let mut sum_sq = 0.0f32;
+        let mut peak = 0.0f32;
+        for &s in chunk {
+            let a = s.abs();
+            if a > peak {
+                peak = a;
+            }
+            sum_sq += s * s;
+        }
+        let rms = (sum_sq / chunk.len() as f32).sqrt();
+        if rms >= RMS_THOLD || peak >= PEAK_THOLD {
+            let start = idx * CHUNK;
+            if first_active.is_none() {
+                first_active = Some(start);
+            }
+            last_active = (start + chunk.len()).min(samples.len());
+        }
+    }
+
+    let Some(first) = first_active else {
+        return &[];
+    };
+    let start = first.saturating_sub(PAD);
+    let end = (last_active + PAD).min(samples.len());
+    &samples[start..end]
+}
+
 fn shortcut_initial_prompt() -> String {
     let mut base = vec![
         "press".to_string(),
         "capital".to_string(),
         "control".to_string(),
+        "ctrl".to_string(),
         "shift".to_string(),
         "alt".to_string(),
         "win".to_string(),
+        "escape".to_string(),
+        "caps lock".to_string(),
+        "tab".to_string(),
+        "enter".to_string(),
+        "space".to_string(),
+        "backspace".to_string(),
+        "delete".to_string(),
+        "F1".to_string(),
+        "F2".to_string(),
+        "F3".to_string(),
+        "F4".to_string(),
+        "F5".to_string(),
+        "F6".to_string(),
+        "F7".to_string(),
+        "F8".to_string(),
+        "F9".to_string(),
+        "F10".to_string(),
+        "F11".to_string(),
+        "F12".to_string(),
+        "0".to_string(),
+        "1".to_string(),
+        "2".to_string(),
+        "3".to_string(),
+        "4".to_string(),
+        "5".to_string(),
+        "6".to_string(),
+        "7".to_string(),
+        "8".to_string(),
+        "9".to_string(),
+        "at sign".to_string(),
+        "at symbol".to_string(),
+        "comma".to_string(),
+        "period".to_string(),
+        "slash".to_string(),
+        "backslash".to_string(),
+        "question mark".to_string(),
+        "exclamation mark".to_string(),
+        "hash".to_string(),
+        "dollar".to_string(),
+        "percent".to_string(),
+        "ampersand".to_string(),
+        "asterisk".to_string(),
+        "underscore".to_string(),
+        "dash".to_string(),
+        "equals".to_string(),
+        "plus".to_string(),
+        "open paren".to_string(),
+        "close paren".to_string(),
     ];
     if let Some(path) = crate::config::external_voice_shortcuts_path() {
         if let Ok(json) = fs::read_to_string(path) {
             if let Ok(file) = serde_json::from_str::<VoiceShortcutFile>(&json) {
-                let mut keys: Vec<String> = file.shortcuts.keys().cloned().collect();
+                let mut keys: Vec<String> = file
+                    .shortcuts
+                    .keys()
+                    .filter(|k| {
+                        let low = k.to_lowercase();
+                        !low.contains("exit")
+                            && !low.starts_with("ctrl ")
+                            && !low.starts_with("windows ")
+                            && !low.starts_with("window ")
+                    })
+                    .cloned()
+                    .collect();
                 keys.sort();
                 base.extend(keys);
             }
@@ -540,6 +639,10 @@ pub fn run_whisper_inference(
     audio_16k: &[f32],
     shortcut_mode: bool,
 ) -> Result<String> {
+    let trimmed_audio = trim_silence_16k(audio_16k);
+    if trimmed_audio.is_empty() {
+        return Ok(String::new());
+    }
     ensure_model_loaded(state)?;
     let (beam_size, lang, prompt) = {
         let s = state.settings.read();
@@ -558,11 +661,16 @@ pub fn run_whisper_inference(
         .ok_or_else(|| anyhow!("Whisper model not cached"))?;
     let wstate = &mut cached.state;
 
-    let strategy = if beam_size <= 1 {
+    let effective_beam = if shortcut_mode {
+        beam_size.max(3)
+    } else {
+        beam_size
+    };
+    let strategy = if effective_beam <= 1 {
         SamplingStrategy::Greedy { best_of: 1 }
     } else {
         SamplingStrategy::BeamSearch {
-            beam_size,
+            beam_size: effective_beam,
             patience: -1.0,
         }
     };
@@ -573,17 +681,19 @@ pub fn run_whisper_inference(
         .unwrap_or(4);
     params.set_n_threads(threads);
     params.set_no_context(true);
-    params.set_single_segment(audio_16k.len() <= 16_000 * 28);
+    params.set_single_segment(trimmed_audio.len() <= 16_000 * 28);
     params.set_suppress_blank(true);
+    params.set_suppress_nst(true);
+    params.set_no_speech_thold(0.6);
     if shortcut_mode {
         params.set_max_tokens(12);
     }
-    if beam_size <= 1 {
+    if effective_beam <= 1 {
         params.set_temperature_inc(0.0);
     }
     // Scale encoder audio context to actual clip length (1 frame = 20ms = 320 samples at 16 kHz)
     // with generous tail padding to avoid edge repetition loops while staying much faster than 1500.
-    let enc_frames = ((audio_16k.len() / 320) as i32 + 128 + 63) / 64 * 64;
+    let enc_frames = ((trimmed_audio.len() / 320) as i32 + 128 + 63) / 64 * 64;
     if enc_frames < 1408 {
         params.set_audio_ctx(enc_frames.max(256));
     }
@@ -600,7 +710,7 @@ pub fn run_whisper_inference(
     params.set_no_timestamps(true);
 
     wstate
-        .full(params, audio_16k)
+        .full(params, trimmed_audio)
         .map_err(|e| anyhow!("whisper inference failed: {e}"))?;
 
     let mut parts = Vec::new();
@@ -960,18 +1070,59 @@ fn normalize_voice_cmd(raw: &str) -> String {
         .join(" ")
 }
 
+fn number_word_digit(tok: &str) -> Option<char> {
+    match tok {
+        "zero" => Some('0'),
+        "one" | "won" => Some('1'),
+        "two" | "to" | "too" => Some('2'),
+        "three" | "tree" => Some('3'),
+        "four" | "for" => Some('4'),
+        "five" => Some('5'),
+        "six" => Some('6'),
+        "seven" => Some('7'),
+        "eight" | "ate" => Some('8'),
+        "nine" => Some('9'),
+        _ => None,
+    }
+}
+
+fn fn_number_word(tok: &str) -> Option<u16> {
+    match tok {
+        "one" | "won" => Some(1),
+        "two" | "to" | "too" => Some(2),
+        "three" | "tree" => Some(3),
+        "four" | "for" => Some(4),
+        "five" => Some(5),
+        "six" => Some(6),
+        "seven" => Some(7),
+        "eight" | "ate" => Some(8),
+        "nine" => Some(9),
+        "ten" => Some(10),
+        "eleven" => Some(11),
+        "twelve" => Some(12),
+        _ => tok.parse::<u16>().ok().filter(|&n| (1..=24).contains(&n)),
+    }
+}
+
 fn single_key_vk(tok: &str) -> Option<(String, u16)> {
     let pair = match tok {
         "control" | "ctrl" => ("Ctrl".to_string(), 0xA2),
-        "shift" => ("Shift".to_string(), 0xA0),
-        "alt" => ("Alt".to_string(), 0xA4),
-        "win" | "windows" | "super" => ("Win".to_string(), 0x5B),
+        "shift" | "shaft" | "sift" => ("Shift".to_string(), 0xA0),
+        "alt" | "auto" | "olt" | "ald" => ("Alt".to_string(), 0xA4),
+        "win" | "windows" | "window" | "super" => ("Win".to_string(), 0x5B),
         "enter" | "return" => ("Enter".to_string(), 0x0D),
-        "escape" | "esc" => ("Esc".to_string(), 0x1B),
+        "escape" | "esc" | "skid" | "askid" => ("Esc".to_string(), 0x1B),
         "tab" => ("Tab".to_string(), 0x09),
         "space" | "spacebar" => ("Space".to_string(), 0x20),
         "backspace" => ("Backspace".to_string(), 0x08),
         "delete" | "del" => ("Del".to_string(), 0x2E),
+        "insert" | "ins" => ("Insert".to_string(), 0x2D),
+        "capslock" | "caps" => ("CapsLock".to_string(), 0x14),
+        "numlock" => ("NumLock".to_string(), 0x90),
+        "scrolllock" => ("ScrollLock".to_string(), 0x91),
+        "printscreen" | "prtsc" => ("PrintScreen".to_string(), 0x2C),
+        "pause" | "break" => ("Pause".to_string(), 0x13),
+        "menu" | "apps" => ("Menu".to_string(), 0x5D),
         "up" => ("Up".to_string(), 0x26),
         "down" => ("Down".to_string(), 0x28),
         "left" => ("Left".to_string(), 0x25),
@@ -1006,9 +1157,12 @@ fn single_key_vk(tok: &str) -> Option<(String, u16)> {
         "why" => ("Y".to_string(), b'Y' as u16),
         "zee" | "zed" => ("Z".to_string(), b'Z' as u16),
         _ => {
+            if let Some(d) = number_word_digit(tok) {
+                return Some((d.to_string(), d as u16));
+            }
             if let Some(num) = tok.strip_prefix('f') {
                 if let Ok(n) = num.parse::<u16>() {
-                    if (1..=12).contains(&n) {
+                    if (1..=24).contains(&n) {
                         return Some((format!("F{n}"), 0x70 + (n - 1)));
                     }
                 }
@@ -1029,7 +1183,109 @@ fn single_key_vk(tok: &str) -> Option<(String, u16)> {
     Some((pair.0, pair.1))
 }
 
-fn parse_single_press_command(norm: &str) -> Option<(String, Vec<u16>)> {
+fn symbol_chord_by_name(phrase: &str) -> Option<(String, Vec<u16>)> {
+    let (label, vks): (&str, &[u16]) = match phrase {
+        "comma" => (",", &[0xBC]),
+        "period" | "dot" | "full stop" => (".", &[0xBE]),
+        "slash" | "forward slash" => ("/", &[0xBF]),
+        "backslash" | "backward slash" => ("\\", &[0xDC]),
+        "semicolon" => (";", &[0xBA]),
+        "apostrophe" | "single quote" => ("'", &[0xDE]),
+        "open bracket" | "left bracket" | "open square bracket" | "left square bracket" => ("[", &[0xDB]),
+        "close bracket" | "right bracket" | "close square bracket" | "right square bracket" => ("]", &[0xDD]),
+        "minus" | "dash" | "hyphen" => ("-", &[0xBD]),
+        "equals" | "equal" | "equal sign" | "equals sign" => ("=", &[0xBB]),
+        "backtick" | "grave" | "grave accent" => ("`", &[0xC0]),
+        // Shifted US-layout symbols
+        "tilde" => ("~", &[0xA0, 0xC0]),
+        "exclamation" | "exclamation mark" | "exclamation point" | "bang" => ("!", &[0xA0, b'1' as u16]),
+        "at"
+        | "at sign"
+        | "at symbol"
+        | "add"
+        | "add sign"
+        | "at the rate"
+        | "at the rate sign"
+        | "at rate"
+        | "add the red sign"
+        | "a direct" => ("@", &[0xA0, b'2' as u16]),
+        "hash" | "hashtag" | "pound" | "pound sign" | "number sign" => ("#", &[0xA0, b'3' as u16]),
+        "dollar" | "dollar sign" => ("$", &[0xA0, b'4' as u16]),
+        "percent" | "percent sign" => ("%", &[0xA0, b'5' as u16]),
+        "caret" => ("^", &[0xA0, b'6' as u16]),
+        "ampersand" | "and sign" => ("&", &[0xA0, b'7' as u16]),
+        "asterisk" | "star" | "star sign" => ("*", &[0xA0, b'8' as u16]),
+        "open paren" | "left paren" | "open parenthesis" | "left parenthesis" => ("(", &[0xA0, b'9' as u16]),
+        "close paren" | "right paren" | "close parenthesis" | "right parenthesis" => (")", &[0xA0, b'0' as u16]),
+        "underscore" => ("_", &[0xA0, 0xBD]),
+        "plus" | "plus sign" => ("+", &[0xA0, 0xBB]),
+        "open brace" | "left brace" | "open curly brace" | "left curly brace" => ("{", &[0xA0, 0xDB]),
+        "close brace" | "right brace" | "close curly brace" | "right curly brace" => ("}", &[0xA0, 0xDD]),
+        "pipe" | "vertical bar" => ("|", &[0xA0, 0xDC]),
+        "colon" | "full colon" => (":", &[0xA0, 0xBA]),
+        "quote" | "double quote" | "quotation mark" => ("\"", &[0xA0, 0xDE]),
+        "less than" | "less than sign" | "left angle bracket" | "open angle bracket" => ("<", &[0xA0, 0xBC]),
+        "greater than" | "greater than sign" | "right angle bracket" | "close angle bracket" => (">", &[0xA0, 0xBE]),
+        "question" | "question mark" => ("?", &[0xA0, 0xBF]),
+        _ => return None,
+    };
+    Some((label.to_string(), vks.to_vec()))
+}
+
+fn raw_symbol_chord(ch: char) -> Option<(String, Vec<u16>)> {
+    let name = match ch {
+        ',' => "comma",
+        '.' => "period",
+        '/' => "slash",
+        '\\' => "backslash",
+        ';' => "semicolon",
+        '\'' => "apostrophe",
+        '[' => "open bracket",
+        ']' => "close bracket",
+        '-' => "minus",
+        '=' => "equals",
+        '`' => "backtick",
+        '~' => "tilde",
+        '!' => "exclamation",
+        '@' => "at",
+        '#' => "hash",
+        '$' => "dollar",
+        '%' => "percent",
+        '^' => "caret",
+        '&' => "ampersand",
+        '*' => "asterisk",
+        '(' => "open paren",
+        ')' => "close paren",
+        '_' => "underscore",
+        '+' => "plus",
+        '{' => "open brace",
+        '}' => "close brace",
+        '|' => "pipe",
+        ':' => "colon",
+        '"' => "quote",
+        '<' => "less than",
+        '>' => "greater than",
+        '?' => "question",
+        _ => return None,
+    };
+    symbol_chord_by_name(name)
+}
+
+fn parse_single_press_command(norm: &str, raw_text: &str) -> Option<(String, Vec<u16>)> {
+    let raw_trimmed = raw_text.trim();
+    if let Some(raw_rest) = raw_trimmed
+        .strip_prefix("press ")
+        .or_else(|| raw_trimmed.strip_prefix("Press "))
+    {
+        let r = raw_rest.trim();
+        let mut chars = r.chars();
+        if let (Some(ch), None) = (chars.next(), chars.next()) {
+            if let Some(sym) = raw_symbol_chord(ch) {
+                return Some(sym);
+            }
+        }
+    }
+
     let rest = norm.strip_prefix("press ")?;
     let tokens: Vec<&str> = rest.split_whitespace().collect();
     if tokens.is_empty() {
@@ -1053,12 +1309,25 @@ fn parse_single_press_command(norm: &str) -> Option<(String, Vec<u16>)> {
     if tokens.len() == 2 && tokens[0] == "double" && matches!(tokens[1], "u" | "you") {
         return Some(("W".into(), vec![b'W' as u16]));
     }
-    if tokens.len() == 2 && matches!((tokens[0], tokens[1]), ("page", "up") | ("page", "down")) {
-        return match tokens[1] {
-            "up" => Some(("PageUp".into(), vec![0x21])),
-            "down" => Some(("PageDown".into(), vec![0x22])),
-            _ => None,
-        };
+    if tokens.len() == 2 && matches!(tokens[0], "f" | "ef") {
+        if let Some(n) = fn_number_word(tokens[1]) {
+            return Some((format!("F{n}"), vec![0x70 + (n - 1)]));
+        }
+    }
+    if tokens.len() == 2 {
+        match (tokens[0], tokens[1]) {
+            ("page", "up") => return Some(("PageUp".into(), vec![0x21])),
+            ("page", "down") => return Some(("PageDown".into(), vec![0x22])),
+            ("caps", "lock") | ("cap", "lock") => return Some(("CapsLock".into(), vec![0x14])),
+            ("num", "lock") => return Some(("NumLock".into(), vec![0x90])),
+            ("scroll", "lock") => return Some(("ScrollLock".into(), vec![0x91])),
+            ("print", "screen") => return Some(("PrintScreen".into(), vec![0x2C])),
+            ("context", "menu") => return Some(("Menu".into(), vec![0x5D])),
+            _ => {}
+        }
+    }
+    if let Some(sym) = symbol_chord_by_name(rest) {
+        return Some(sym);
     }
     // Disallow multiple combinations in press functionality: only 1 key allowed
     if tokens.len() != 1 {
@@ -1078,7 +1347,23 @@ fn normalize_shortcut_phonetics(norm: &str) -> String {
             i += 2;
             continue;
         }
+        if i + 1 < tokens.len() && matches!(tokens[i], "f" | "ef") {
+            if let Some(n) = fn_number_word(tokens[i + 1]) {
+                out.push(format!("f{n}"));
+                i += 2;
+                continue;
+            }
+        }
+        if i + 1 < tokens.len() && matches!(tokens[i], "caps" | "cap") && tokens[i + 1] == "lock" {
+            out.push("capslock".to_string());
+            i += 2;
+            continue;
+        }
         let mapped = match tokens[i] {
+            "auto" | "olt" | "ald" => "alt",
+            "shaft" | "sift" => "shift",
+            "when" | "wind" => "win",
+            "skid" | "askid" => "escape",
             "doubly" => "w",
             "bee" => "b",
             "sea" | "see" => "c",
@@ -1103,6 +1388,16 @@ fn normalize_shortcut_phonetics(norm: &str) -> String {
             "ex" => "x",
             "why" => "y",
             "zee" | "zed" => "z",
+            "zero" => "0",
+            "one" | "won" => "1",
+            "two" => "2",
+            "three" | "tree" => "3",
+            "four" => "4",
+            "five" => "5",
+            "six" => "6",
+            "seven" => "7",
+            "eight" | "ate" => "8",
+            "nine" => "9",
             other => other,
         };
         out.push(mapped.to_string());
@@ -1111,28 +1406,111 @@ fn normalize_shortcut_phonetics(norm: &str) -> String {
     out.join(" ")
 }
 
-fn resolve_shortcut_phrase(norm: &str) -> Option<(String, Vec<u16>)> {
+fn edit_distance(a: &str, b: &str) -> usize {
+    let a_bytes = a.as_bytes();
+    let b_bytes = b.as_bytes();
+    let mut prev: Vec<usize> = (0..=b_bytes.len()).collect();
+    let mut curr = vec![0usize; b_bytes.len() + 1];
+    for (i, &ca) in a_bytes.iter().enumerate() {
+        curr[0] = i + 1;
+        for (j, &cb) in b_bytes.iter().enumerate() {
+            let cost = usize::from(ca != cb);
+            curr[j + 1] = (prev[j + 1] + 1).min(curr[j] + 1).min(prev[j] + cost);
+        }
+        std::mem::swap(&mut prev, &mut curr);
+    }
+    prev[b_bytes.len()]
+}
+
+fn strip_shortcut_filler(s: &str) -> &str {
+    for prefix in [
+        "run shortcut ",
+        "shortcut ",
+        "open ",
+        "launch ",
+        "start ",
+        "run ",
+        "do ",
+        "hit ",
+        "trigger ",
+    ] {
+        if let Some(rest) = s.strip_prefix(prefix) {
+            return rest;
+        }
+    }
+    s
+}
+
+fn resolve_shortcut_phrase(norm: &str, raw_text: &str) -> Option<(String, Vec<u16>)> {
     if norm.is_empty() {
         return None;
     }
-    if let Some(press) = parse_single_press_command(norm) {
+    if let Some(press) = parse_single_press_command(norm, raw_text) {
         return Some(press);
+    }
+    let phon = normalize_shortcut_phonetics(norm);
+    if phon != norm {
+        if let Some(press) = parse_single_press_command(&phon, raw_text) {
+            return Some(press);
+        }
     }
     let path = crate::config::external_voice_shortcuts_path()?;
     let json = fs::read_to_string(path).ok()?;
     let file: VoiceShortcutFile = serde_json::from_str(&json).ok()?;
-    let phon = normalize_shortcut_phonetics(norm);
-    for base in [norm, phon.as_str()] {
-        let stripped = base
-            .strip_prefix("run shortcut ")
-            .or_else(|| base.strip_prefix("shortcut "))
-            .unwrap_or(base);
-        for candidate in [base, stripped] {
-            for (k, entry) in &file.shortcuts {
-                if normalize_voice_cmd(k) == candidate && !entry.vks.is_empty() {
-                    return Some((entry.label.clone(), entry.vks.clone()));
+
+    let candidates = [
+        norm,
+        strip_shortcut_filler(norm),
+        phon.as_str(),
+        strip_shortcut_filler(phon.as_str()),
+    ];
+
+    for candidate in candidates {
+        for (k, entry) in &file.shortcuts {
+            if normalize_voice_cmd(k) == candidate && !entry.vks.is_empty() {
+                return Some((entry.label.clone(), entry.vks.clone()));
+            }
+        }
+    }
+
+    // Fuzzy fallback for small Whisper transcription glitches
+    let mut best: Option<(usize, String, Vec<u16>)> = None;
+    let mut tied = false;
+    for candidate in candidates {
+        if candidate.len() < 4 {
+            continue;
+        }
+        let max_dist = if candidate.len() >= 8 { 2 } else { 1 };
+        for (k, entry) in &file.shortcuts {
+            if entry.vks.is_empty() {
+                continue;
+            }
+            let kn = normalize_voice_cmd(k);
+            if kn.len().abs_diff(candidate.len()) > max_dist {
+                continue;
+            }
+            let dist = edit_distance(candidate, &kn);
+            if dist <= max_dist {
+                match &best {
+                    None => {
+                        best = Some((dist, entry.label.clone(), entry.vks.clone()));
+                        tied = false;
+                    }
+                    Some((best_d, best_lbl, _)) => {
+                        if dist < *best_d {
+                            best = Some((dist, entry.label.clone(), entry.vks.clone()));
+                            tied = false;
+                        } else if dist == *best_d && *best_lbl != entry.label {
+                            tied = true;
+                        }
+                    }
                 }
             }
+        }
+    }
+    if !tied {
+        if let Some((_, lbl, vks)) = best {
+            return Some((lbl, vks));
         }
     }
     None
@@ -1151,19 +1529,19 @@ fn collapse_repeated_phrase(norm: &str) -> String {
 
 fn resolve_voice_shortcut(raw_text: &str) -> Option<(String, Vec<u16>)> {
     let norm = normalize_voice_cmd(raw_text);
-    if let Some(hit) = resolve_shortcut_phrase(&norm) {
+    if let Some(hit) = resolve_shortcut_phrase(&norm, raw_text) {
         return Some(hit);
     }
     let collapsed = collapse_repeated_phrase(&norm);
     if collapsed != norm {
-        if let Some(hit) = resolve_shortcut_phrase(&collapsed) {
+        if let Some(hit) = resolve_shortcut_phrase(&collapsed, raw_text) {
             return Some(hit);
         }
     }
     if let Some(first_seg) = raw_text.split([',', '.', ';', '\n']).next() {
         let seg_norm = normalize_voice_cmd(first_seg);
         if !seg_norm.is_empty() && seg_norm != norm {
-            return resolve_shortcut_phrase(&seg_norm);
+            return resolve_shortcut_phrase(&seg_norm, first_seg);
         }
     }
     None
@@ -1332,11 +1710,365 @@ fn stop_and_transcribe_impl(app: &AppHandle, state: &SharedState) {
 enum VoiceCmd {
     Press(String, bool),
     Release,
+    ShortcutToggle,
+    ShortcutConfirm,
+    ShortcutUndo,
+    ShortcutCancel,
     ToggleWheel,
     WheelNav(isize),
     WheelActivate,
     WheelBack,
     WheelClose,
+}
+
+#[derive(Default)]
+struct ShortcutBuilderState {
+    active: bool,
+    keys: Vec<(String, u16)>,
+    stop_flag: Option<Arc<AtomicBool>>,
+}
+
+static SHORTCUT_BUILDER: OnceLock<Mutex<ShortcutBuilderState>> = OnceLock::new();
+
+fn shortcut_builder() -> &'static Mutex<ShortcutBuilderState> {
+    SHORTCUT_BUILDER.get_or_init(|| Mutex::new(ShortcutBuilderState::default()))
+}
+
+fn is_modifier_vk(vk: u16) -> bool {
+    matches!(vk, 0x10..=0x12 | 0x5B | 0x5C | 0xA0..=0xA5)
+}
+
+fn format_builder_hud(keys: &[(String, u16)]) -> String {
+    if keys.is_empty() {
+        return "Shortcut: speak key…".to_string();
+    }
+    let joined = keys
+        .iter()
+        .map(|(lbl, _)| lbl.as_str())
+        .collect::<Vec<_>>()
+        .join(" + ");
+    if keys.last().is_some_and(|(_, vk)| is_modifier_vk(*vk)) {
+        format!("{joined} +")
+    } else {
+        joined
+    }
+}
+
+fn parse_builder_tokens(raw_text: &str) -> Vec<(String, u16)> {
+    let norm = normalize_voice_cmd(raw_text);
+    if norm.is_empty() {
+        return Vec::new();
+    }
+    if let Some((lbl, vks)) = parse_single_press_command(&norm, raw_text) {
+        if vks.len() == 1 {
+            return vec![(lbl, vks[0])];
+        }
+        return vks.into_iter().map(|vk| (vk_to_label(vk), vk)).collect();
+    }
+    let phon = normalize_shortcut_phonetics(&norm);
+    for candidate in [norm.as_str(), phon.as_str()] {
+        if let Some((lbl, vks)) = symbol_chord_by_name(candidate) {
+            if vks.len() == 1 {
+                return vec![(lbl, vks[0])];
+            }
+            return vks.into_iter().map(|vk| (vk_to_label(vk), vk)).collect();
+        }
+    }
+
+    // Parse space-separated key words (e.g. "windows", "shift", "win shift s", "4", "v")
+    let mut out = Vec::new();
+    let tokens: Vec<&str> = phon.split_whitespace().collect();
+    let mut i = 0;
+    while i < tokens.len() {
+        if i + 1 < tokens.len() {
+            let two = format!("{} {}", tokens[i], tokens[i + 1]);
+            if let Some((lbl, vks)) = symbol_chord_by_name(&two) {
+                if vks.len() == 1 {
+                    out.push((lbl, vks[0]));
+                } else {
+                    out.extend(vks.into_iter().map(|vk| (vk_to_label(vk), vk)));
+                }
+                i += 2;
+                continue;
+            }
+        }
+        if let Some((lbl, vk)) = single_key_vk(tokens[i]) {
+            out.push((lbl, vk));
+        }
+        i += 1;
+    }
+    if !out.is_empty() {
+        return out;
+    }
+
+    // Fallback to named shortcut in voice_shortcuts.json (e.g. "screenshot", "task manager")
+    if let Some((_, vks)) = resolve_voice_shortcut(raw_text) {
+        return vks.into_iter().map(|vk| (vk_to_label(vk), vk)).collect();
+    }
+    Vec::new()
+}
+
+fn push_builder_keys(keys: &mut Vec<(String, u16)>, additions: Vec<(String, u16)>) -> bool {
+    let mut changed = false;
+    for (lbl, vk) in additions {
+        if is_modifier_vk(vk) && keys.iter().any(|(_, existing)| *existing == vk) {
+            continue;
+        }
+        keys.push((lbl, vk));
+        changed = true;
+    }
+    changed
+}
+
+fn update_builder_hud(app: &AppHandle, keys: &[(String, u16)]) {
+    show_voice_hud(
+        app,
+        &VoiceHudPayload {
+            phase: "shortcut".into(),
+            text: format_builder_hud(keys),
+            elapsed_s: 0.0,
+        },
+    );
+}
+
+fn stop_shortcut_builder_stream(state: &SharedState) {
+    state.shortcut_builder_active.store(false, Ordering::SeqCst);
+    let mut sb = shortcut_builder().lock();
+    sb.active = false;
+    if let Some(flag) = sb.stop_flag.take() {
+        flag.store(true, Ordering::SeqCst);
+    }
+    sb.keys.clear();
+    drop(sb);
+    if let Some(w) = warm_input().lock().as_ref() {
+        w.capture_gate.store(false, Ordering::SeqCst);
+        let _ = w.stream.pause();
+        w.samples.lock().clear();
+    }
+}
+
+fn start_shortcut_builder(app: &AppHandle, state: &SharedState) {
+    if state.voice_recording.load(Ordering::SeqCst) || state.voice_transcribing.load(Ordering::SeqCst) {
+        return;
+    }
+    let (beep_en, beep_vol, preferred_dev) = {
+        let s = state.settings.read();
+        (s.voice_beep_enabled, s.voice_beep_volume, s.voice_input_device.clone())
+    };
+    if let Err(e) = ensure_warm_input(&preferred_dev) {
+        state.log_and_emit(app, "voice", format!("Shortcut builder audio error: {e}"));
+        play_cue(CueKind::Error, beep_en, beep_vol);
+        return;
+    }
+    let (samples, capture_gate, src_rate) = {
+        let mut guard = warm_input().lock();
+        let Some(w) = guard.as_mut() else {
+            return;
+        };
+        w.samples.lock().clear();
+        w.capture_gate.store(true, Ordering::SeqCst);
+        let _ = w.stream.play();
+        (Arc::clone(&w.samples), Arc::clone(&w.capture_gate), w.sample_rate)
+    };
+
+    let stop_flag = Arc::new(AtomicBool::new(false));
+    {
+        let mut sb = shortcut_builder().lock();
+        sb.active = true;
+        sb.keys.clear();
+        sb.stop_flag = Some(Arc::clone(&stop_flag));
+    }
+    state.shortcut_builder_active.store(true, Ordering::SeqCst);
+    play_cue(CueKind::Start, beep_en, beep_vol);
+    update_builder_hud(app, &[]);
+    state.log_and_emit(app, "voice", "Shortcut builder started (tap Enter to run, Back to undo).");
+
+    let app_w = app.clone();
+    let state_w = state.clone();
+    thread::spawn(move || {
+        let pre_roll_max = ((src_rate as usize) * 160) / 1000;
+        let max_utt_samples = ((src_rate as usize) * 2500) / 1000;
+        let mut pre_roll: Vec<f32> = Vec::new();
+        let mut utt: Vec<f32> = Vec::new();
+        let mut speaking = false;
+        let mut silent_ms: u64 = 0;
+
+        while !stop_flag.load(Ordering::Relaxed) {
+            thread::sleep(Duration::from_millis(40));
+            if stop_flag.load(Ordering::Relaxed) {
+                break;
+            }
+            let chunk = {
+                let mut g = samples.lock();
+                if g.is_empty() {
+                    Vec::new()
+                } else {
+                    std::mem::take(&mut *g)
+                }
+            };
+            if chunk.is_empty() {
+                continue;
+            }
+
+            let mut sum_sq = 0.0f32;
+            let mut peak = 0.0f32;
+            for &s in &chunk {
+                let a = s.abs();
+                if a > peak {
+                    peak = a;
+                }
+                sum_sq += s * s;
+            }
+            let rms = (sum_sq / chunk.len() as f32).sqrt();
+            let active_speech = rms >= 0.012 || peak >= 0.03;
+
+            if !speaking {
+                if active_speech {
+                    speaking = true;
+                    silent_ms = 0;
+                    utt.clear();
+                    utt.extend_from_slice(&pre_roll);
+                    utt.extend_from_slice(&chunk);
+                    pre_roll.clear();
+                } else {
+                    pre_roll.extend_from_slice(&chunk);
+                    if pre_roll.len() > pre_roll_max {
+                        let excess = pre_roll.len() - pre_roll_max;
+                        pre_roll.drain(..excess);
+                    }
+                }
+            } else {
+                utt.extend_from_slice(&chunk);
+                if active_speech {
+                    silent_ms = 0;
+                } else {
+                    silent_ms += 40;
+                }
+                if silent_ms >= 420 || utt.len() >= max_utt_samples {
+                    let clip = std::mem::take(&mut utt);
+                    speaking = false;
+                    silent_ms = 0;
+                    let audio_16k = resample_to_16khz(&clip, src_rate);
+                    if let Ok(raw_text) = run_whisper_inference(&state_w, &audio_16k, true) {
+                        if stop_flag.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        let parsed = parse_builder_tokens(&raw_text);
+                        if !parsed.is_empty() {
+                            let mut sb = shortcut_builder().lock();
+                            if sb.active && push_builder_keys(&mut sb.keys, parsed) {
+                                update_builder_hud(&app_w, &sb.keys);
+                                state_w.log_and_emit(
+                                    &app_w,
+                                    "voice",
+                                    format!("Shortcut key added: {} [from: {raw_text}]", format_builder_hud(&sb.keys)),
+                                );
+                            }
+                        } else if !raw_text.trim().is_empty() {
+                            state_w.log_and_emit(
+                                &app_w,
+                                "voice",
+                                format!("Shortcut builder ignored: {raw_text}"),
+                            );
+                        }
+                    }
+                    samples.lock().clear();
+                }
+            }
+        }
+        capture_gate.store(false, Ordering::SeqCst);
+    });
+}
+
+fn confirm_shortcut_builder_impl(app: &AppHandle, state: &SharedState) {
+    let (keys, beep_en, beep_vol) = {
+        let sb = shortcut_builder().lock();
+        if !sb.active {
+            return;
+        }
+        let s = state.settings.read();
+        (sb.keys.clone(), s.voice_beep_enabled, s.voice_beep_volume)
+    };
+    stop_shortcut_builder_stream(state);
+    if keys.is_empty() {
+        play_cue(CueKind::Stop, beep_en, beep_vol);
+        hide_voice_hud(app);
+        return;
+    }
+    let label = keys
+        .iter()
+        .map(|(l, _)| l.as_str())
+        .collect::<Vec<_>>()
+        .join("+");
+    let vks: Vec<u16> = keys.iter().map(|(_, vk)| *vk).collect();
+    input_sim::send_vk_chord(&vks);
+    play_cue(CueKind::Stop, beep_en, beep_vol);
+    state.log_and_emit(app, "voice", format!("Shortcut executed: {label}"));
+    show_voice_hud(
+        app,
+        &VoiceHudPayload {
+            phase: "inserted".into(),
+            text: format!("Shortcut: {label}"),
+            elapsed_s: 0.0,
+        },
+    );
+    let app_w = app.clone();
+    let state_w = state.clone();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(1000));
+        if !state_w.voice_recording.load(Ordering::Relaxed)
+            && !state_w.shortcut_builder_active.load(Ordering::Relaxed)
+        {
+            hide_voice_hud(&app_w);
+        }
+    });
+}
+
+fn undo_shortcut_builder_impl(app: &AppHandle, state: &SharedState) {
+    let mut sb = shortcut_builder().lock();
+    if !sb.active {
+        return;
+    }
+    if sb.keys.pop().is_some() {
+        update_builder_hud(app, &sb.keys);
+        state.log_and_emit(
+            app,
+            "voice",
+            format!("Shortcut builder undo -> {}", format_builder_hud(&sb.keys)),
+        );
+    }
+}
+
+fn cancel_shortcut_builder_impl(app: &AppHandle, state: &SharedState) {
+    if !state.shortcut_builder_active.load(Ordering::SeqCst) {
+        return;
+    }
+    let (beep_en, beep_vol) = {
+        let s = state.settings.read();
+        (s.voice_beep_enabled, s.voice_beep_volume)
+    };
+    stop_shortcut_builder_stream(state);
+    play_cue(CueKind::Stop, beep_en, beep_vol);
+    hide_voice_hud(app);
+    state.log_and_emit(app, "voice", "Shortcut builder cancelled.");
+}
+
+pub fn confirm_shortcut_builder() {
+    if let Some(tx) = VOICE_TX.get() {
+        let _ = tx.send(VoiceCmd::ShortcutConfirm);
+    }
+}
+
+pub fn undo_shortcut_builder() {
+    if let Some(tx) = VOICE_TX.get() {
+        let _ = tx.send(VoiceCmd::ShortcutUndo);
+    }
+}
+
+pub fn cancel_shortcut_builder() {
+    if let Some(tx) = VOICE_TX.get() {
+        let _ = tx.send(VoiceCmd::ShortcutCancel);
+    }
 }
 
 pub fn spawn_voice_worker(app: AppHandle, state: SharedState) {
@@ -1368,6 +2100,22 @@ pub fn spawn_voice_worker(app: AppHandle, state: SharedState) {
                         {
                             stop_and_transcribe_impl(&app, &state_worker);
                         }
+                    }
+                    VoiceCmd::ShortcutToggle => {
+                        if state_worker.shortcut_builder_active.load(Ordering::SeqCst) {
+                            cancel_shortcut_builder_impl(&app, &state_worker);
+                        } else {
+                            start_shortcut_builder(&app, &state_worker);
+                        }
+                    }
+                    VoiceCmd::ShortcutConfirm => {
+                        confirm_shortcut_builder_impl(&app, &state_worker);
+                    }
+                    VoiceCmd::ShortcutUndo => {
+                        undo_shortcut_builder_impl(&app, &state_worker);
+                    }
+                    VoiceCmd::ShortcutCancel => {
+                        cancel_shortcut_builder_impl(&app, &state_worker);
                     }
                     VoiceCmd::ToggleWheel => {
                         wheel::toggle_wheel(&app, &state_worker);
@@ -1410,17 +2158,13 @@ pub fn on_trigger_release(_app: &AppHandle, _state: &SharedState) {
     }
 }
 
-pub fn on_shortcut_press(_app: &AppHandle, _state: &SharedState, source: &str) {
+pub fn on_shortcut_press(_app: &AppHandle, _state: &SharedState, _source: &str) {
     if let Some(tx) = VOICE_TX.get() {
-        let _ = tx.send(VoiceCmd::Press(source.to_string(), true));
+        let _ = tx.send(VoiceCmd::ShortcutToggle);
     }
 }
 
-pub fn on_shortcut_release(_app: &AppHandle, _state: &SharedState) {
-    if let Some(tx) = VOICE_TX.get() {
-        let _ = tx.send(VoiceCmd::Release);
-    }
-}
+pub fn on_shortcut_release(_app: &AppHandle, _state: &SharedState) {}
 
 #[cfg(windows)]
 static HOOK_STATE: OnceLock<SharedState> = OnceLock::new();
@@ -1623,6 +2367,21 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, wparam: WPARAM, lparam: LP
             }
 
             if let Some(state) = HOOK_STATE.get() {
+                // Enter / Backspace / Escape control the active Shortcut Builder
+                if state.shortcut_builder_active.load(Ordering::Relaxed) && is_down {
+                    let cmd = match kb.vkCode {
+                        0x0D => Some(VoiceCmd::ShortcutConfirm), // Enter
+                        0x08 => Some(VoiceCmd::ShortcutUndo),    // Backspace
+                        0x1B => Some(VoiceCmd::ShortcutCancel),  // Escape
+                        _ => None,
+                    };
+                    if let Some(c) = cmd {
+                        if let Some(tx) = VOICE_TX.get() {
+                            let _ = tx.send(c);
+                        }
+                        return LRESULT(1);
+                    }
+                }
                 // Arrow keys / Enter / Backspace / Escape navigate the open Shortcut Wheel
                 if state.wheel_open.load(Ordering::Relaxed) && is_down {
                     let cmd = match kb.vkCode {
@@ -1723,6 +2482,84 @@ mod tests {
         let dst = resample_to_16khz(&src, 48_000);
         assert_eq!(dst.len(), 16_000);
         assert!((dst[0] - 0.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn layer2_press_numbers_modifiers_symbols_and_phonetics() {
+        assert_eq!(
+            parse_single_press_command("press two", "press two"),
+            Some(("2".into(), vec![b'2' as u16]))
+        );
+        assert_eq!(
+            parse_single_press_command("press to", "press to"),
+            Some(("2".into(), vec![b'2' as u16]))
+        );
+        assert_eq!(
+            parse_single_press_command("press 2", "press 2"),
+            Some(("2".into(), vec![b'2' as u16]))
+        );
+        assert_eq!(
+            parse_single_press_command("press auto", "press auto"),
+            Some(("Alt".into(), vec![0xA4]))
+        );
+        assert_eq!(
+            parse_single_press_command("press caps lock", "press caps lock"),
+            Some(("CapsLock".into(), vec![0x14]))
+        );
+        assert_eq!(
+            parse_single_press_command("press f 3", "press f 3"),
+            Some(("F3".into(), vec![0x72]))
+        );
+        assert_eq!(
+            parse_single_press_command("press f one", "press f one"),
+            Some(("F1".into(), vec![0x70]))
+        );
+        assert_eq!(
+            parse_single_press_command("press question mark", "press question mark"),
+            Some(("?".into(), vec![0xA0, 0xBF]))
+        );
+        assert_eq!(
+            parse_single_press_command("press", "press ?"),
+            Some(("?".into(), vec![0xA0, 0xBF]))
+        );
+        assert_eq!(
+            parse_single_press_command("press add", "press add,"),
+            Some(("@".into(), vec![0xA0, b'2' as u16]))
+        );
+        assert_eq!(
+            parse_single_press_command("press add the red sign", "press add the red sign"),
+            Some(("@".into(), vec![0xA0, b'2' as u16]))
+        );
+        assert_eq!(
+            parse_single_press_command("press at the rate", "press at the rate"),
+            Some(("@".into(), vec![0xA0, b'2' as u16]))
+        );
+        let keys_win = parse_builder_tokens("Windows");
+        assert_eq!(keys_win, vec![("Win".into(), 0x5B)]);
+        assert_eq!(format_builder_hud(&keys_win), "Win +");
+        let mut built = keys_win;
+        assert!(push_builder_keys(&mut built, parse_builder_tokens("shift")));
+        assert_eq!(format_builder_hud(&built), "Win + Shift +");
+        assert!(push_builder_keys(&mut built, parse_builder_tokens("s")));
+        assert_eq!(format_builder_hud(&built), "Win + Shift + S");
+        assert_eq!(normalize_shortcut_phonetics("auto f 4"), "alt f4");
+        assert_eq!(strip_shortcut_filler("open terminal"), "terminal");
+        assert_eq!(strip_shortcut_filler("open files"), "files");
+        assert_eq!(strip_shortcut_filler("open tab"), "tab");
+    }
+
+    #[test]
+    fn trim_silence_drops_pure_silence_and_keeps_speech() {
+        let silent = vec![0.0001f32; 16_000];
+        assert!(trim_silence_16k(&silent).is_empty());
+
+        let mut clip = vec![0.0f32; 16_000];
+        for s in &mut clip[6_400..8_000] {
+            *s = 0.25;
+        }
+        let trimmed = trim_silence_16k(&clip);
+        assert!(!trimmed.is_empty());
+        assert!(trimmed.len() < clip.len());
     }
 
     #[test]

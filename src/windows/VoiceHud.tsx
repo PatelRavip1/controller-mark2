@@ -27,6 +27,12 @@ export const VoiceHud: React.FC = () => {
     <div className="voice-hud-wrap">
       <div className="voice-hud-pill">
         {hud.phase === "listening" && <span className="hud-dot-rec" />}
+        {hud.phase === "shortcut" && (
+          <span
+            className="hud-dot-rec"
+            style={{ background: "#0a84ff", boxShadow: "0 0 0 3px rgba(10, 132, 255, 0.25)" }}
+          />
+        )}
         {hud.phase === "transcribing" && (
           <Loader2 size={16} color="#0a84ff" className="animate-spin" />
         )}
@@ -38,7 +44,7 @@ export const VoiceHud: React.FC = () => {
             overflow: "hidden",
             textOverflow: "ellipsis",
             whiteSpace: "nowrap",
-            maxWidth: 230,
+            maxWidth: hud.phase === "shortcut" ? 300 : 230,
           }}
         >
           {hud.text}

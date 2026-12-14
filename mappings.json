@@ -21,7 +21,7 @@
     "left_label": "Left"
   },
   "dpad": {
-    "wheel_speed": 4,
+    "wheel_speed": 2,
     "interval_ms": 28
   },
   "dpad_scroll": false,
@@ -207,7 +207,7 @@
   },
   "layer2": {
     "stick_scroll": true,
-    "dpad_scroll": true,
+    "dpad_scroll": false,
     "dpad_up": {
       "label": "Up",
       "action": {

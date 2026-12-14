@@ -122,6 +122,7 @@ pub struct RuntimeState {
     pub wheel_open: AtomicBool,
     pub voice_recording: AtomicBool,
     pub voice_transcribing: AtomicBool,
+    pub shortcut_builder_active: AtomicBool,
     pub model_loaded: AtomicBool,
     pub controller_connected: AtomicBool,
 }
@@ -284,6 +285,7 @@ impl RuntimeState {
             wheel_open: AtomicBool::new(false),
             voice_recording: AtomicBool::new(false),
             voice_transcribing: AtomicBool::new(false),
+            shortcut_builder_active: AtomicBool::new(false),
             model_loaded: AtomicBool::new(false),
             controller_connected: AtomicBool::new(false),
         };

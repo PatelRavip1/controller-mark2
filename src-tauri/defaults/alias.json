@@ -1,13 +1,11 @@
 {
   "hotwords": [
-    "Antigravity",
-    "agy",
     "Kando",
     "AntiMicroX",
     "HidHide",
     "PowerShell"
   ],
-  "initial_prompt": "Terminal commands and tools: cd, ls, pwd, git, agy, Antigravity, Kando, AntiMicroX, HidHide, PowerShell, /compact, /plan, /goal.",
+  "initial_prompt": "Terminal commands and tools: cd, ls, pwd, git, Kando, AntiMicroX, HidHide, PowerShell.",
   "aliases": {
     "c-d": "cd",
     "c.d.": "cd",
