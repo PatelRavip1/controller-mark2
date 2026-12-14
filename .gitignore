@@ -1,0 +1,7 @@
+.tools/
+models/
+node_modules/
+dist/
+src-tauri/target/
+*.exe
+*.log

@@ -1,0 +1,15 @@
+@echo off
+set "MSVC_BIN=C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64"
+set "SDK_VER=10.0.26100.0"
+set "SDK_ROOT=C:\Program Files (x86)\Windows Kits\10"
+set "XWIN_ROOT=D:\controller mark2\.tools\xwin"
+set "VULKAN_SDK=D:\controller mark2\.tools\vulkan"
+set "PATH=%MSVC_BIN%;%SDK_ROOT%\bin\%SDK_VER%\x64;%USERPROFILE%\.cargo\bin;D:\controller mark2\.tools\cmake\cmake-3.31.6-windows-x86_64\bin;D:\controller mark2\.tools\ninja;D:\controller mark2\.tools\llvm\bin;%VULKAN_SDK%\Bin;%PATH%"
+set "INCLUDE=%XWIN_ROOT%\crt\include;%SDK_ROOT%\Include\%SDK_VER%\ucrt;%SDK_ROOT%\Include\%SDK_VER%\shared;%SDK_ROOT%\Include\%SDK_VER%\um;%SDK_ROOT%\Include\%SDK_VER%\winrt;%SDK_ROOT%\Include\%SDK_VER%\cppwinrt"
+set "LIB=%XWIN_ROOT%\crt\lib\x86_64;%SDK_ROOT%\Lib\%SDK_VER%\ucrt\x64;%SDK_ROOT%\Lib\%SDK_VER%\um\x64"
+set "CL=/D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
+set "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=%MSVC_BIN%\link.exe"
+set "LIBCLANG_PATH=D:\controller mark2\.tools\llvm\bin"
+set "CMAKE_GENERATOR=Ninja"
+set "CARGO_TARGET_DIR=D:\cm2_t"
+%*

@@ -1,0 +1,283 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gamecontroller configversion="19" appversion="3.6.2">
+    <!--The SDL name for a joystick is included for informational purposes only.-->
+    <sdlname>Xbox One S Controller</sdlname>
+    <profilename>EasySMX Daily Driver</profilename>
+    <sets>
+        <set index="1">
+            <name>Daily Driver</name>
+            <!-- Left Stick: Mouse cursor movement (~13.7% deadzone, pure position-based precision curve) -->
+            <stick index="1">
+                <deadZone>4500</deadZone>
+                <maxZone>32000</maxZone>
+                <diagonalRange>45</diagonalRange>
+                <stickbutton index="1">
+                    <mousespeedx>65</mousespeedx>
+                    <mousespeedy>65</mousespeedy>
+                    <mousemode>cursor</mousemode>
+                    <mouseacceleration>precision</mouseacceleration>
+                    <slots>
+                        <slot>
+                            <code>1</code>
+                            <mode>mousemovement</mode>
+                        </slot>
+                    </slots>
+                </stickbutton>
+                <stickbutton index="3">
+                    <mousespeedx>65</mousespeedx>
+                    <mousespeedy>65</mousespeedy>
+                    <mousemode>cursor</mousemode>
+                    <mouseacceleration>precision</mouseacceleration>
+                    <slots>
+                        <slot>
+                            <code>4</code>
+                            <mode>mousemovement</mode>
+                        </slot>
+                    </slots>
+                </stickbutton>
+                <stickbutton index="5">
+                    <mousespeedx>65</mousespeedx>
+                    <mousespeedy>65</mousespeedy>
+                    <mousemode>cursor</mousemode>
+                    <mouseacceleration>precision</mouseacceleration>
+                    <slots>
+                        <slot>
+                            <code>2</code>
+                            <mode>mousemovement</mode>
+                        </slot>
+                    </slots>
+                </stickbutton>
+                <stickbutton index="7">
+                    <mousespeedx>65</mousespeedx>
+                    <mousespeedy>65</mousespeedy>
+                    <mousemode>cursor</mousemode>
+                    <mouseacceleration>precision</mouseacceleration>
+                    <slots>
+                        <slot>
+                            <code>3</code>
+                            <mode>mousemovement</mode>
+                        </slot>
+                    </slots>
+                </stickbutton>
+            </stick>
+            <!-- Right Stick: Arrow keys (Up, Right, Down, Left; Turbo enabled for repeat on hold) -->
+            <stick index="2">
+                <deadZone>14000</deadZone>
+                <maxZone>32000</maxZone>
+                <diagonalRange>45</diagonalRange>
+                <stickbutton index="1">
+                    <turbointerval>180</turbointerval>
+                    <useturbo>true</useturbo>
+                    <slots>
+                        <slot>
+                            <code>0x01000013</code>
+                            <mode>keyboard</mode>
+                        </slot>
+                    </slots>
+                </stickbutton>
+                <stickbutton index="3">
+                    <turbointerval>180</turbointerval>
+                    <useturbo>true</useturbo>
+                    <slots>
+                        <slot>
+                            <code>0x01000014</code>
+                            <mode>keyboard</mode>
+                        </slot>
+                    </slots>
+                </stickbutton>
+                <stickbutton index="5">
+                    <turbointerval>180</turbointerval>
+                    <useturbo>true</useturbo>
+                    <slots>
+                        <slot>
+                            <code>0x01000015</code>
+                            <mode>keyboard</mode>
+                        </slot>
+                    </slots>
+                </stickbutton>
+                <stickbutton index="7">
+                    <turbointerval>180</turbointerval>
+                    <useturbo>true</useturbo>
+                    <slots>
+                        <slot>
+                            <code>0x01000012</code>
+                            <mode>keyboard</mode>
+                        </slot>
+                    </slots>
+                </stickbutton>
+            </stick>
+            <!-- LT: Right Click -->
+            <trigger index="5">
+                <deadZone>2000</deadZone>
+                <throttle>positivehalf</throttle>
+                <triggerbutton index="2">
+                    <slots>
+                        <slot>
+                            <code>3</code>
+                            <mode>mousebutton</mode>
+                        </slot>
+                    </slots>
+                </triggerbutton>
+            </trigger>
+            <!-- RT: Left Click -->
+            <trigger index="6">
+                <deadZone>2000</deadZone>
+                <throttle>positivehalf</throttle>
+                <triggerbutton index="2">
+                    <slots>
+                        <slot>
+                            <code>1</code>
+                            <mode>mousebutton</mode>
+                        </slot>
+                    </slots>
+                </triggerbutton>
+            </trigger>
+            <!-- D-Pad: Mouse scroll wheel (vertical & horizontal) -->
+            <dpad index="1">
+                <mode>eight-way</mode>
+                <dpadbutton index="1">
+                    <wheelspeedy>12</wheelspeedy>
+                    <slots>
+                        <slot>
+                            <code>4</code>
+                            <mode>mousebutton</mode>
+                        </slot>
+                    </slots>
+                </dpadbutton>
+                <dpadbutton index="2">
+                    <wheelspeedx>12</wheelspeedx>
+                    <slots>
+                        <slot>
+                            <code>7</code>
+                            <mode>mousebutton</mode>
+                        </slot>
+                    </slots>
+                </dpadbutton>
+                <dpadbutton index="4">
+                    <wheelspeedy>12</wheelspeedy>
+                    <slots>
+                        <slot>
+                            <code>5</code>
+                            <mode>mousebutton</mode>
+                        </slot>
+                    </slots>
+                </dpadbutton>
+                <dpadbutton index="8">
+                    <wheelspeedx>12</wheelspeedx>
+                    <slots>
+                        <slot>
+                            <code>6</code>
+                            <mode>mousebutton</mode>
+                        </slot>
+                    </slots>
+                </dpadbutton>
+            </dpad>
+            <!-- A: Enter -->
+            <button index="1">
+                <slots>
+                    <slot>
+                        <code>0x01000004</code>
+                        <mode>keyboard</mode>
+                    </slot>
+                </slots>
+            </button>
+            <!-- B: Escape -->
+            <button index="2">
+                <slots>
+                    <slot>
+                        <code>0x01000000</code>
+                        <mode>keyboard</mode>
+                    </slot>
+                </slots>
+            </button>
+            <!-- X: Backspace (Turbo enabled so holding X repeats Backspace) -->
+            <button index="3">
+                <turbointerval>140</turbointerval>
+                <useturbo>true</useturbo>
+                <slots>
+                    <slot>
+                        <code>0x01000003</code>
+                        <mode>keyboard</mode>
+                    </slot>
+                </slots>
+            </button>
+            <!-- Y: Space -->
+            <button index="4">
+                <slots>
+                    <slot>
+                        <code>0x20</code>
+                        <mode>keyboard</mode>
+                    </slot>
+                </slots>
+            </button>
+            <!-- View (Back): Directly trigger Kando via IPC (bypasses RDP keyboard hook) -->
+            <button index="5">
+                <slots>
+                    <slot>
+                        <path>C:/Users/ravi/AppData/Local/kando/Kando.exe</path>
+                        <arguments>--trigger Control+Alt+Space</arguments>
+                        <mode>execute</mode>
+                    </slot>
+                </slots>
+            </button>
+            <!-- Guide: Middle Click -->
+            <button index="6">
+                <slots>
+                    <slot>
+                        <code>2</code>
+                        <mode>mousebutton</mode>
+                    </slot>
+                </slots>
+            </button>
+            <!-- Menu (Start): Alt+Tab -->
+            <button index="7">
+                <slots>
+                    <slot>
+                        <code>0x01000023</code>
+                        <mode>keyboard</mode>
+                    </slot>
+                    <slot>
+                        <code>0x01000001</code>
+                        <mode>keyboard</mode>
+                    </slot>
+                </slots>
+            </button>
+            <!-- L3 (Left Stick Click): Shift -->
+            <button index="8">
+                <slots>
+                    <slot>
+                        <code>0x01000020</code>
+                        <mode>keyboard</mode>
+                    </slot>
+                </slots>
+            </button>
+            <!-- R3 (Right Stick Click / M2 paddle): Ctrl -->
+            <button index="9">
+                <slots>
+                    <slot>
+                        <code>0x01000021</code>
+                        <mode>keyboard</mode>
+                    </slot>
+                </slots>
+            </button>
+            <!-- LB (L Shoulder): F9 -->
+            <button index="10">
+                <slots>
+                    <slot>
+                        <code>0x01000038</code>
+                        <mode>keyboard</mode>
+                    </slot>
+                </slots>
+            </button>
+            <!-- RB (R Shoulder): Tab -->
+            <button index="11">
+                <slots>
+                    <slot>
+                        <code>0x01000001</code>
+                        <mode>keyboard</mode>
+                    </slot>
+                </slots>
+            </button>
+        </set>
+    </sets>
+</gamecontroller>
