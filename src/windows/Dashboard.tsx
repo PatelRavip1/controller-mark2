@@ -1122,7 +1122,7 @@ export const Dashboard: React.FC = () => {
                 </div>
                 <div className="grid-4">
                   {(
-                    editingLayer === 2
+                    (editingLayer === 2
                       ? [
                           ["stick_up", "Stick Up", profile.layer2.stick_up_label || "PageUp"],
                           ["stick_down", "Stick Down", profile.layer2.stick_down_label || "PageDown"],
@@ -1134,7 +1134,7 @@ export const Dashboard: React.FC = () => {
                           ["stick_down", "Stick Down", profile.right_stick.down_label || "Down"],
                           ["stick_left", "Stick Left", profile.right_stick.left_label || "Left"],
                           ["stick_right", "Stick Right", profile.right_stick.right_label || "Right"],
-                        ] as [CaptureTarget, string, string][]
+                        ]) as [CaptureTarget, string, string][]
                   ).map(([target, dirLabel, keyLabel]) => {
                     const isCap = capturingBtn === target;
                     return (
