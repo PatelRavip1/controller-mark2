@@ -337,6 +337,104 @@ pub async fn download_model(app: AppHandle, state: SharedState, preset: String) 
     Ok(final_path)
 }
 
+#[cfg(windows)]
+fn detect_nvidia_vulkan_device() -> Option<i32> {
+    use std::ffi::c_void;
+    use windows::core::{s, w};
+    use windows::Win32::Foundation::FreeLibrary;
+    use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+
+    #[repr(C)]
+    struct VkInstanceCreateInfo {
+        s_type: u32,
+        p_next: *const c_void,
+        flags: u32,
+        p_application_info: *const c_void,
+        enabled_layer_count: u32,
+        pp_enabled_layer_names: *const *const u8,
+        enabled_extension_count: u32,
+        pp_enabled_extension_names: *const *const u8,
+    }
+
+    type FnCreateInstance = unsafe extern "system" fn(*const VkInstanceCreateInfo, *const c_void, *mut *mut c_void) -> i32;
+    type FnDestroyInstance = unsafe extern "system" fn(*mut c_void, *const c_void);
+    type FnEnumDevices = unsafe extern "system" fn(*mut c_void, *mut u32, *mut *mut c_void) -> i32;
+    type FnGetProps = unsafe extern "system" fn(*mut c_void, *mut u8);
+
+    unsafe {
+        let Ok(lib) = LoadLibraryW(w!("vulkan-1.dll")) else {
+            return None;
+        };
+        let result = (|| -> Option<i32> {
+            let p_create = GetProcAddress(lib, s!("vkCreateInstance"))?;
+            let p_destroy = GetProcAddress(lib, s!("vkDestroyInstance"))?;
+            let p_enum = GetProcAddress(lib, s!("vkEnumeratePhysicalDevices"))?;
+            let p_props = GetProcAddress(lib, s!("vkGetPhysicalDeviceProperties"))?;
+
+            let vk_create: FnCreateInstance = std::mem::transmute(p_create);
+            let vk_destroy: FnDestroyInstance = std::mem::transmute(p_destroy);
+            let vk_enum: FnEnumDevices = std::mem::transmute(p_enum);
+            let vk_props: FnGetProps = std::mem::transmute(p_props);
+
+            let ci = VkInstanceCreateInfo {
+                s_type: 1, // VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO
+                p_next: std::ptr::null(),
+                flags: 0,
+                p_application_info: std::ptr::null(),
+                enabled_layer_count: 0,
+                pp_enabled_layer_names: std::ptr::null(),
+                enabled_extension_count: 0,
+                pp_enabled_extension_names: std::ptr::null(),
+            };
+            let mut instance: *mut c_void = std::ptr::null_mut();
+            if vk_create(&ci, std::ptr::null(), &mut instance) != 0 || instance.is_null() {
+                return None;
+            }
+
+            let mut count: u32 = 0;
+            let mut found = None;
+            if vk_enum(instance, &mut count, std::ptr::null_mut()) == 0 && count > 0 {
+                let mut devs = vec![std::ptr::null_mut(); count as usize];
+                if vk_enum(instance, &mut count, devs.as_mut_ptr()) == 0 {
+                    // VkPhysicalDeviceProperties is <= 824 bytes; vendorID is at byte offset 8
+                    let mut props = [0u8; 1024];
+                    for (idx, &dev) in devs.iter().enumerate() {
+                        if dev.is_null() {
+                            continue;
+                        }
+                        vk_props(dev, props.as_mut_ptr());
+                        let vendor_id = u32::from_le_bytes(props[8..12].try_into().unwrap_or([0; 4]));
+                        if vendor_id == 0x10DE {
+                            found = Some(idx as i32);
+                            break;
+                        }
+                    }
+                }
+            }
+            vk_destroy(instance, std::ptr::null());
+            found
+        })();
+        let _ = FreeLibrary(lib);
+        result
+    }
+}
+
+fn safe_whisper_ctx_params() -> WhisperContextParameters<'static> {
+    let mut params = WhisperContextParameters::default();
+    #[cfg(windows)]
+    {
+        if let Some(gpu_idx) = detect_nvidia_vulkan_device() {
+            params.use_gpu(true);
+            params.gpu_device(gpu_idx);
+        } else {
+            // AMD Radeon 780M proprietary Vulkan driver can throw an uncaught C++ exception
+            // inside ggml_vulkan on battery/iGPU mode; fall back to safe CPU inference.
+            params.use_gpu(false);
+        }
+    }
+    params
+}
+
 pub fn ensure_model_loaded(state: &SharedState) -> Result<()> {
     let preset = state.settings.read().voice_model.clone();
     let Some(path) = resolve_model_path(&preset) else {
@@ -355,7 +453,7 @@ pub fn ensure_model_loaded(state: &SharedState) -> Result<()> {
 
     let ctx = WhisperContext::new_with_params(
         path.to_str().ok_or_else(|| anyhow!("invalid model path"))?,
-        WhisperContextParameters::default(),
+        safe_whisper_ctx_params(),
     )
     .map_err(|e| anyhow!("failed to load Whisper model: {e}"))?;
 
@@ -1245,7 +1343,7 @@ mod tests {
         if let Some(path) = resolve_model_path("small-q5_1") {
             let ctx = WhisperContext::new_with_params(
                 path.to_str().unwrap(),
-                WhisperContextParameters::default(),
+                safe_whisper_ctx_params(),
             )
             .expect("load whisper ggml-small-q5_1.bin");
             let mut st = ctx.create_state().expect("create state");
