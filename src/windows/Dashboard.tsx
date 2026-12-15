@@ -1650,6 +1650,7 @@ export const Dashboard: React.FC = () => {
                       <option value="paste">Paste (Clipboard + Ctrl+V)</option>
                       <option value="terminal-paste">Terminal Paste (Ctrl+Shift+V)</option>
                       <option value="type">Type Unicode Keystrokes</option>
+                      <option value="type-and-clipboard">Type Unicode Keystrokes + Clipboard</option>
                       <option value="clipboard">Clipboard Only</option>
                     </select>
                   </div>

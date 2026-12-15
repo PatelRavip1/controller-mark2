@@ -84,7 +84,6 @@ unsafe impl Send for WarmInput {}
 
 static MODEL_CACHE: OnceLock<Mutex<Option<CachedWhisper>>> = OnceLock::new();
 static CUE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-static CACHED_OUT_DEV: OnceLock<Mutex<Option<(cpal::Device, cpal::SupportedStreamConfig)>>> = OnceLock::new();
 static WARM_INPUT: OnceLock<Mutex<Option<WarmInput>>> = OnceLock::new();
 static REC_SESSION: OnceLock<Mutex<Option<ActiveRecording>>> = OnceLock::new();
 static VOICE_TX: OnceLock<Sender<VoiceCmd>> = OnceLock::new();
@@ -95,10 +94,6 @@ fn model_cache() -> &'static Mutex<Option<CachedWhisper>> {
 
 fn cue_lock() -> &'static Mutex<()> {
     CUE_LOCK.get_or_init(|| Mutex::new(()))
-}
-
-fn cached_out_dev() -> &'static Mutex<Option<(cpal::Device, cpal::SupportedStreamConfig)>> {
-    CACHED_OUT_DEV.get_or_init(|| Mutex::new(None))
 }
 
 fn warm_input() -> &'static Mutex<Option<WarmInput>> {
@@ -173,25 +168,14 @@ pub fn play_cue(kind: CueKind, enabled: bool, volume: f32) {
     }
     thread::spawn(move || {
         let _guard = cue_lock().lock();
-        let (dev, def_cfg) = {
-            let host = cpal::default_host();
-            let Some(cur_dev) = host.default_output_device() else {
-                return;
-            };
-            let cur_name = cur_dev.name().ok();
-            let mut out_guard = cached_out_dev().lock();
-            let needs_refresh = match out_guard.as_ref() {
-                Some((cached_d, _)) => cached_d.name().ok() != cur_name,
-                None => true,
-            };
-            if needs_refresh {
-                let Ok(c) = cur_dev.default_output_config() else {
-                    return;
-                };
-                *out_guard = Some((cur_dev, c));
-            }
-            let (d, c) = out_guard.as_ref().unwrap();
-            (d.clone(), c.clone())
+        let host = cpal::default_host();
+        let Some(dev) = host.default_output_device() else {
+            eprintln!("play_cue: no default output device");
+            return;
+        };
+        let Ok(def_cfg) = dev.default_output_config() else {
+            eprintln!("play_cue: failed to get default output config");
+            return;
         };
         let sr = def_cfg.sample_rate().0;
         let channels = def_cfg.channels() as usize;
@@ -200,8 +184,9 @@ pub fn play_cue(kind: CueKind, enabled: bool, volume: f32) {
         if mono.is_empty() {
             return;
         }
-        let dur_ms = ((mono.len() as f64 / sr as f64) * 1000.0) as u64 + 70;
-        let pos = Arc::new(Mutex::new(0usize));
+        let total_frames = mono.len();
+        let max_wait_ms = ((total_frames as f64 / sr as f64) * 1000.0) as u64 + 250;
+        let pos = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let pos_cb = pos.clone();
         let cfg: StreamConfig = def_cfg.into();
 
@@ -209,40 +194,89 @@ pub fn play_cue(kind: CueKind, enabled: bool, volume: f32) {
             SampleFormat::F32 => dev.build_output_stream(
                 &cfg,
                 move |data: &mut [f32], _| {
-                    let mut idx = pos_cb.lock();
+                    let mut idx = pos_cb.load(Ordering::Relaxed);
                     for frame in data.chunks_mut(channels) {
-                        let v = mono.get(*idx).copied().unwrap_or(0.0);
-                        *idx += 1;
+                        let v = mono.get(idx).copied().unwrap_or(0.0);
+                        idx += 1;
                         for ch in frame {
                             *ch = v;
                         }
                     }
+                    pos_cb.store(idx, Ordering::Relaxed);
                 },
-                |_| {},
+                |err| eprintln!("play_cue stream error: {err}"),
                 None,
             ),
             SampleFormat::I16 => dev.build_output_stream(
                 &cfg,
                 move |data: &mut [i16], _| {
-                    let mut idx = pos_cb.lock();
+                    let mut idx = pos_cb.load(Ordering::Relaxed);
                     for frame in data.chunks_mut(channels) {
-                        let v = (mono.get(*idx).copied().unwrap_or(0.0) * 32767.0) as i16;
-                        *idx += 1;
+                        let v = (mono.get(idx).copied().unwrap_or(0.0) * 32767.0) as i16;
+                        idx += 1;
                         for ch in frame {
                             *ch = v;
                         }
                     }
+                    pos_cb.store(idx, Ordering::Relaxed);
                 },
-                |_| {},
+                |err| eprintln!("play_cue stream error: {err}"),
                 None,
             ),
-            _ => return,
+            SampleFormat::I32 => dev.build_output_stream(
+                &cfg,
+                move |data: &mut [i32], _| {
+                    let mut idx = pos_cb.load(Ordering::Relaxed);
+                    for frame in data.chunks_mut(channels) {
+                        let v = (mono.get(idx).copied().unwrap_or(0.0) * 2_147_483_647.0) as i32;
+                        idx += 1;
+                        for ch in frame {
+                            *ch = v;
+                        }
+                    }
+                    pos_cb.store(idx, Ordering::Relaxed);
+                },
+                |err| eprintln!("play_cue stream error: {err}"),
+                None,
+            ),
+            SampleFormat::U16 => dev.build_output_stream(
+                &cfg,
+                move |data: &mut [u16], _| {
+                    let mut idx = pos_cb.load(Ordering::Relaxed);
+                    for frame in data.chunks_mut(channels) {
+                        let s = mono.get(idx).copied().unwrap_or(0.0);
+                        let v = ((s * 0.5 + 0.5).clamp(0.0, 1.0) * 65535.0) as u16;
+                        idx += 1;
+                        for ch in frame {
+                            *ch = v;
+                        }
+                    }
+                    pos_cb.store(idx, Ordering::Relaxed);
+                },
+                |err| eprintln!("play_cue stream error: {err}"),
+                None,
+            ),
+            other => {
+                eprintln!("play_cue: unsupported sample format {other:?}");
+                return;
+            }
         };
 
-        if let Ok(stream) = stream {
-            if stream.play().is_ok() {
-                thread::sleep(Duration::from_millis(dur_ms));
+        match stream {
+            Ok(stream) => {
+                if let Err(e) = stream.play() {
+                    eprintln!("play_cue: stream.play failed: {e}");
+                    return;
+                }
+                let start = Instant::now();
+                let target = total_frames + (sr as usize / 20);
+                while pos.load(Ordering::Relaxed) < target
+                    && start.elapsed() < Duration::from_millis(max_wait_ms)
+                {
+                    thread::sleep(Duration::from_millis(15));
+                }
             }
+            Err(e) => eprintln!("play_cue: build_output_stream failed: {e}"),
         }
     });
 }
@@ -259,6 +293,12 @@ pub fn list_model_presets(state: &SharedState) -> Vec<ModelPresetInfo> {
     let active_preset = state.settings.read().voice_model.clone();
     let loaded = state.model_loaded.load(Ordering::Relaxed);
     let presets = [
+        (
+            "large-v3-turbo-q5_0",
+            "Whisper Large V3 Turbo (Q5_0 Best)",
+            "ggml-large-v3-turbo-q5_0.bin",
+            574,
+        ),
         ("small-q5_1", "Whisper Small (Q5_1 Fast)", "ggml-small-q5_1.bin", 190),
         ("small", "Whisper Small (Full FP16)", "ggml-small.bin", 488),
         ("base.en", "Whisper Base.en (Ultra Fast)", "ggml-base.en.bin", 148),
@@ -279,6 +319,7 @@ pub fn list_model_presets(state: &SharedState) -> Vec<ModelPresetInfo> {
 
 pub fn model_download_url(preset: &str) -> &'static str {
     match preset {
+        "large-v3-turbo-q5_0" => "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
         "small-q5_1" => "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin",
         "small" => "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin",
         "base.en" => "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin",
@@ -435,9 +476,11 @@ fn safe_whisper_ctx_params() -> WhisperContextParameters<'static> {
     params.flash_attn(true);
     #[cfg(windows)]
     {
-        if let Some(gpu_idx) = detect_nvidia_vulkan_device() {
+        if let Some(_gpu_idx) = detect_nvidia_vulkan_device() {
             params.use_gpu(true);
-            params.gpu_device(gpu_idx);
+            // ggml_vulkan enumerates the discrete NVIDIA GPU at index 0 on this system
+            // even when raw vkEnumeratePhysicalDevices lists an iGPU first.
+            params.gpu_device(0);
         } else {
             // AMD Radeon 780M proprietary Vulkan driver can throw an uncaught C++ exception
             // inside ggml_vulkan on battery/iGPU mode; fall back to safe CPU inference.
@@ -599,6 +642,7 @@ fn shortcut_initial_prompt() -> String {
         "backslash".to_string(),
         "question mark".to_string(),
         "exclamation mark".to_string(),
+        "hashtag".to_string(),
         "hash".to_string(),
         "dollar".to_string(),
         "percent".to_string(),
@@ -606,6 +650,7 @@ fn shortcut_initial_prompt() -> String {
         "asterisk".to_string(),
         "underscore".to_string(),
         "dash".to_string(),
+        "minus".to_string(),
         "equals".to_string(),
         "plus".to_string(),
         "open paren".to_string(),
@@ -661,16 +706,11 @@ pub fn run_whisper_inference(
         .ok_or_else(|| anyhow!("Whisper model not cached"))?;
     let wstate = &mut cached.state;
 
-    let effective_beam = if shortcut_mode {
-        beam_size.max(3)
-    } else {
-        beam_size
-    };
-    let strategy = if effective_beam <= 1 {
+    let strategy = if beam_size <= 1 {
         SamplingStrategy::Greedy { best_of: 1 }
     } else {
         SamplingStrategy::BeamSearch {
-            beam_size: effective_beam,
+            beam_size,
             patience: -1.0,
         }
     };
@@ -686,10 +726,7 @@ pub fn run_whisper_inference(
     params.set_suppress_nst(true);
     params.set_no_speech_thold(0.6);
     if shortcut_mode {
-        params.set_max_tokens(12);
-    }
-    if effective_beam <= 1 {
-        params.set_temperature_inc(0.0);
+        params.set_max_tokens(6);
     }
     // Scale encoder audio context to actual clip length (1 frame = 20ms = 320 samples at 16 kHz)
     // with generous tail padding to avoid edge repetition loops while staying much faster than 1500.
@@ -725,7 +762,50 @@ pub fn run_whisper_inference(
         }
         parts.push(trimmed.to_string());
     }
-    Ok(parts.join(" ").trim().to_string())
+    Ok(collapse_repetition_loops(parts.join(" ").trim()))
+}
+
+fn collapse_repetition_loops(text: &str) -> String {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.len() < 3 {
+        return text.trim().to_string();
+    }
+    let mut out: Vec<&str> = Vec::with_capacity(words.len());
+    let mut i = 0;
+    while i < words.len() {
+        let mut collapsed = false;
+        let max_p = (words.len() - i) / 3;
+        for p in 1..=max_p.min(16) {
+            let pat = &words[i..i + p];
+            let mut count = 1usize;
+            while i + (count + 1) * p <= words.len()
+                && &words[i + count * p..i + (count + 1) * p] == pat
+            {
+                count += 1;
+            }
+            if count >= 3 {
+                out.extend_from_slice(pat);
+                i += count * p;
+                // Drop any truncated partial copy (even mid-word) of `pat` at the tail of a loop
+                let rem = words.len() - i;
+                if rem > 0
+                    && rem < p
+                    && (0..rem).all(|k| {
+                        words[i + k] == pat[k] || (k == rem - 1 && pat[k].starts_with(words[i + k]))
+                    })
+                {
+                    i = words.len();
+                }
+                collapsed = true;
+                break;
+            }
+        }
+        if !collapsed {
+            out.push(words[i]);
+            i += 1;
+        }
+    }
+    out.join(" ")
 }
 
 fn show_voice_hud(app: &AppHandle, payload: &VoiceHudPayload) {
@@ -1187,13 +1267,13 @@ fn symbol_chord_by_name(phrase: &str) -> Option<(String, Vec<u16>)> {
     let (label, vks): (&str, &[u16]) = match phrase {
         "comma" => (",", &[0xBC]),
         "period" | "dot" | "full stop" => (".", &[0xBE]),
-        "slash" | "forward slash" => ("/", &[0xBF]),
-        "backslash" | "backward slash" => ("\\", &[0xDC]),
+        "slash" | "forward slash" | "forwardslash" | "flash" => ("/", &[0xBF]),
+        "backslash" | "back slash" | "backward slash" | "backwards slash" => ("\\", &[0xDC]),
         "semicolon" => (";", &[0xBA]),
         "apostrophe" | "single quote" => ("'", &[0xDE]),
         "open bracket" | "left bracket" | "open square bracket" | "left square bracket" => ("[", &[0xDB]),
         "close bracket" | "right bracket" | "close square bracket" | "right square bracket" => ("]", &[0xDD]),
-        "minus" | "dash" | "hyphen" => ("-", &[0xBD]),
+        "minus" | "dash" | "desh" | "hyphen" => ("-", &[0xBD]),
         "equals" | "equal" | "equal sign" | "equals sign" => ("=", &[0xBB]),
         "backtick" | "grave" | "grave accent" => ("`", &[0xC0]),
         // Shifted US-layout symbols
@@ -1208,8 +1288,17 @@ fn symbol_chord_by_name(phrase: &str) -> Option<(String, Vec<u16>)> {
         | "at the rate sign"
         | "at rate"
         | "add the red sign"
-        | "a direct" => ("@", &[0xA0, b'2' as u16]),
-        "hash" | "hashtag" | "pound" | "pound sign" | "number sign" => ("#", &[0xA0, b'3' as u16]),
+        | "a direct"
+        | "ether"
+        | "ether sign" => ("@", &[0xA0, b'2' as u16]),
+        "hash"
+        | "hashtag"
+        | "hash tag"
+        | "pass tag"
+        | "past tag"
+        | "pound"
+        | "pound sign"
+        | "number sign" => ("#", &[0xA0, b'3' as u16]),
         "dollar" | "dollar sign" => ("$", &[0xA0, b'4' as u16]),
         "percent" | "percent sign" => ("%", &[0xA0, b'5' as u16]),
         "caret" => ("^", &[0xA0, b'6' as u16]),
@@ -1217,7 +1306,7 @@ fn symbol_chord_by_name(phrase: &str) -> Option<(String, Vec<u16>)> {
         "asterisk" | "star" | "star sign" => ("*", &[0xA0, b'8' as u16]),
         "open paren" | "left paren" | "open parenthesis" | "left parenthesis" => ("(", &[0xA0, b'9' as u16]),
         "close paren" | "right paren" | "close parenthesis" | "right parenthesis" => (")", &[0xA0, b'0' as u16]),
-        "underscore" => ("_", &[0xA0, 0xBD]),
+        "underscore" | "under score" | "underline" | "under line" => ("_", &[0xA0, 0xBD]),
         "plus" | "plus sign" => ("+", &[0xA0, 0xBB]),
         "open brace" | "left brace" | "open curly brace" | "left curly brace" => ("{", &[0xA0, 0xDB]),
         "close brace" | "right brace" | "close curly brace" | "right curly brace" => ("}", &[0xA0, 0xDD]),
@@ -1226,7 +1315,7 @@ fn symbol_chord_by_name(phrase: &str) -> Option<(String, Vec<u16>)> {
         "quote" | "double quote" | "quotation mark" => ("\"", &[0xA0, 0xDE]),
         "less than" | "less than sign" | "left angle bracket" | "open angle bracket" => ("<", &[0xA0, 0xBC]),
         "greater than" | "greater than sign" | "right angle bracket" | "close angle bracket" => (">", &[0xA0, 0xBE]),
-        "question" | "question mark" => ("?", &[0xA0, 0xBF]),
+        "question" | "question mark" | "questionmark" => ("?", &[0xA0, 0xBF]),
         _ => return None,
     };
     Some((label.to_string(), vks.to_vec()))
@@ -1775,17 +1864,28 @@ fn parse_builder_tokens(raw_text: &str) -> Vec<(String, u16)> {
         }
     }
 
+    // Check named shortcuts in voice_shortcuts.json (e.g. "close window", "screenshot", "task manager")
+    if let Some((_, vks)) = resolve_voice_shortcut(raw_text) {
+        return vks.into_iter().map(|vk| (vk_to_label(vk), vk)).collect();
+    }
+
     // Parse space-separated key words (e.g. "windows", "shift", "win shift s", "4", "v")
-    let mut out = Vec::new();
-    let tokens: Vec<&str> = phon.split_whitespace().collect();
+    let mut tokens: Vec<&str> = phon.split_whitespace().collect();
+    tokens.dedup();
+    let mut out: Vec<(String, u16)> = Vec::new();
+    let mut has_non_mod = false;
     let mut i = 0;
     while i < tokens.len() {
         if i + 1 < tokens.len() {
             let two = format!("{} {}", tokens[i], tokens[i + 1]);
             if let Some((lbl, vks)) = symbol_chord_by_name(&two) {
                 if vks.len() == 1 {
-                    out.push((lbl, vks[0]));
-                } else {
+                    if !has_non_mod || is_modifier_vk(vks[0]) {
+                        has_non_mod |= !is_modifier_vk(vks[0]);
+                        out.push((lbl, vks[0]));
+                    }
+                } else if !has_non_mod {
+                    has_non_mod = true;
                     out.extend(vks.into_iter().map(|vk| (vk_to_label(vk), vk)));
                 }
                 i += 2;
@@ -1793,19 +1893,22 @@ fn parse_builder_tokens(raw_text: &str) -> Vec<(String, u16)> {
             }
         }
         if let Some((lbl, vk)) = single_key_vk(tokens[i]) {
-            out.push((lbl, vk));
+            if is_modifier_vk(vk) {
+                out.push((lbl, vk));
+            } else if !has_non_mod {
+                has_non_mod = true;
+                out.push((lbl, vk));
+            }
+        } else if let Some((_, vks)) = symbol_chord_by_name(tokens[i]) {
+            if !has_non_mod {
+                has_non_mod = true;
+                out.extend(vks.into_iter().map(|vk| (vk_to_label(vk), vk)));
+            }
         }
         i += 1;
     }
-    if !out.is_empty() {
-        return out;
-    }
-
-    // Fallback to named shortcut in voice_shortcuts.json (e.g. "screenshot", "task manager")
-    if let Some((_, vks)) = resolve_voice_shortcut(raw_text) {
-        return vks.into_iter().map(|vk| (vk_to_label(vk), vk)).collect();
-    }
-    Vec::new()
+    out.dedup_by_key(|(_, vk)| *vk);
+    out
 }
 
 fn push_builder_keys(keys: &mut Vec<(String, u16)>, additions: Vec<(String, u16)>) -> bool {
@@ -1944,10 +2047,28 @@ fn start_shortcut_builder(app: &AppHandle, state: &SharedState) {
                 } else {
                     silent_ms += 40;
                 }
-                if silent_ms >= 420 || utt.len() >= max_utt_samples {
+                if silent_ms >= 300 || utt.len() >= max_utt_samples {
                     let clip = std::mem::take(&mut utt);
                     speaking = false;
                     silent_ms = 0;
+                    {
+                        let sb = shortcut_builder().lock();
+                        if sb.active {
+                            let label = if sb.keys.is_empty() {
+                                "Checking…".to_string()
+                            } else {
+                                format!("{} …", format_builder_hud(&sb.keys))
+                            };
+                            show_voice_hud(
+                                &app_w,
+                                &VoiceHudPayload {
+                                    phase: "transcribing".into(),
+                                    text: label,
+                                    elapsed_s: 0.0,
+                                },
+                            );
+                        }
+                    }
                     let audio_16k = resample_to_16khz(&clip, src_rate);
                     if let Ok(raw_text) = run_whisper_inference(&state_w, &audio_16k, true) {
                         if stop_flag.load(Ordering::Relaxed) {
@@ -1958,11 +2079,14 @@ fn start_shortcut_builder(app: &AppHandle, state: &SharedState) {
                             let mut sb = shortcut_builder().lock();
                             if sb.active && push_builder_keys(&mut sb.keys, parsed) {
                                 update_builder_hud(&app_w, &sb.keys);
+                                play_cue(CueKind::Recording, beep_en, beep_vol);
                                 state_w.log_and_emit(
                                     &app_w,
                                     "voice",
                                     format!("Shortcut key added: {} [from: {raw_text}]", format_builder_hud(&sb.keys)),
                                 );
+                            } else if sb.active {
+                                update_builder_hud(&app_w, &sb.keys);
                             }
                         } else if !raw_text.trim().is_empty() {
                             state_w.log_and_emit(
@@ -1970,6 +2094,29 @@ fn start_shortcut_builder(app: &AppHandle, state: &SharedState) {
                                 "voice",
                                 format!("Shortcut builder ignored: {raw_text}"),
                             );
+                            show_voice_hud(
+                                &app_w,
+                                &VoiceHudPayload {
+                                    phase: "error".into(),
+                                    text: format!("Missed: {}", raw_text.trim()),
+                                    elapsed_s: 0.0,
+                                },
+                            );
+                            thread::sleep(Duration::from_millis(550));
+                            let sb = shortcut_builder().lock();
+                            if sb.active && !stop_flag.load(Ordering::Relaxed) {
+                                update_builder_hud(&app_w, &sb.keys);
+                            }
+                        } else {
+                            let sb = shortcut_builder().lock();
+                            if sb.active {
+                                update_builder_hud(&app_w, &sb.keys);
+                            }
+                        }
+                    } else {
+                        let sb = shortcut_builder().lock();
+                        if sb.active {
+                            update_builder_hud(&app_w, &sb.keys);
                         }
                     }
                     samples.lock().clear();
@@ -2542,6 +2689,30 @@ mod tests {
         assert_eq!(format_builder_hud(&built), "Win + Shift +");
         assert!(push_builder_keys(&mut built, parse_builder_tokens("s")));
         assert_eq!(format_builder_hud(&built), "Win + Shift + S");
+        assert_eq!(
+            parse_builder_tokens("w, w, w, w, w, w, w"),
+            vec![("W".into(), b'W' as u16)]
+        );
+        assert_eq!(
+            parse_builder_tokens("hashtag hashtag hashtag hashtag"),
+            vec![("Shift".into(), 0xA0), ("3".into(), b'3' as u16)]
+        );
+        assert_eq!(
+            parse_builder_tokens("pass tag"),
+            vec![("Shift".into(), 0xA0), ("3".into(), b'3' as u16)]
+        );
+        assert_eq!(
+            parse_builder_tokens("ether sign"),
+            vec![("Shift".into(), 0xA0), ("2".into(), b'2' as u16)]
+        );
+        assert_eq!(
+            parse_builder_tokens("under score"),
+            vec![("Shift".into(), 0xA0), ("-".into(), 0xBD)]
+        );
+        assert_eq!(
+            parse_builder_tokens("back slash"),
+            vec![("\\".into(), 0xDC)]
+        );
         assert_eq!(normalize_shortcut_phonetics("auto f 4"), "alt f4");
         assert_eq!(strip_shortcut_filler("open terminal"), "terminal");
         assert_eq!(strip_shortcut_filler("open files"), "files");
@@ -2560,6 +2731,24 @@ mod tests {
         let trimmed = trim_silence_16k(&clip);
         assert!(!trimmed.is_empty());
         assert!(trimmed.len() < clip.len());
+    }
+
+    #[test]
+    fn collapses_whisper_repetition_loops() {
+        assert_eq!(
+            collapse_repetition_loops("Exit. Exit. Exit. Exit. Exit."),
+            "Exit."
+        );
+        assert_eq!(
+            collapse_repetition_loops(
+                "Okay, let's try it. Okay, let's try it. Okay, let's try it. Okay, let"
+            ),
+            "Okay, let's try it."
+        );
+        assert_eq!(
+            collapse_repetition_loops("This is very very good."),
+            "This is very very good."
+        );
     }
 
     #[test]

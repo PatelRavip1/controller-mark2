@@ -439,6 +439,10 @@ pub fn insert_transcript(
     {
         match method {
             OutputMethod::Type => type_unicode_text(text, type_delay_ms),
+            OutputMethod::TypeAndClipboard => {
+                let _ = set_clipboard_text(text);
+                type_unicode_text(text, type_delay_ms)
+            }
             OutputMethod::Clipboard => set_clipboard_text(text),
             OutputMethod::Paste | OutputMethod::TerminalPaste => {
                 let prev = if restore_clipboard {

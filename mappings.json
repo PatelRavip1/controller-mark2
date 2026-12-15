@@ -116,21 +116,21 @@
     "turbo_interval_ms": 0
   },
   "x": {
-    "label": "Delete",
+    "label": "Backspace",
     "action": {
       "type": "key",
-      "vk": 46,
-      "label": "Delete"
+      "vk": 8,
+      "label": "Backspace"
     },
-    "turbo": false,
+    "turbo": true,
     "turbo_interval_ms": 75
   },
   "y": {
-    "label": "Win",
+    "label": "Alt",
     "action": {
       "type": "key",
-      "vk": 91,
-      "label": "Win"
+      "vk": 164,
+      "label": "Alt"
     },
     "turbo": false,
     "turbo_interval_ms": 0
@@ -171,27 +171,21 @@
     "turbo_interval_ms": 0
   },
   "view": {
-    "label": "Alt+Tab",
+    "label": "Delete",
     "action": {
-      "type": "key_chord",
-      "vks": [
-        164,
-        9
-      ],
-      "label": "Alt+Tab"
+      "type": "key",
+      "vk": 46,
+      "label": "Delete"
     },
     "turbo": false,
     "turbo_interval_ms": 0
   },
   "menu": {
-    "label": "Ctrl+W",
+    "label": "Win",
     "action": {
-      "type": "key_chord",
-      "vks": [
-        162,
-        87
-      ],
-      "label": "Ctrl+W"
+      "type": "key",
+      "vk": 91,
+      "label": "Win"
     },
     "turbo": false,
     "turbo_interval_ms": 0

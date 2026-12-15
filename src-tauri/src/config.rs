@@ -18,6 +18,7 @@ pub enum OutputMethod {
     Paste,
     TerminalPaste,
     Type,
+    TypeAndClipboard,
     Clipboard,
 }
 
@@ -178,6 +179,7 @@ pub fn models_dir() -> PathBuf {
 
 pub fn model_filename(preset: &str) -> &'static str {
     match preset {
+        "large-v3-turbo-q5_0" => "ggml-large-v3-turbo-q5_0.bin",
         "small-q5_1" => "ggml-small-q5_1.bin",
         "small" => "ggml-small.bin",
         "base.en" => "ggml-base.en.bin",

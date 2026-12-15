@@ -1,4 +1,4 @@
-export type OutputMethod = "paste" | "terminal-paste" | "type" | "clipboard";
+export type OutputMethod = "paste" | "terminal-paste" | "type" | "type-and-clipboard" | "clipboard";
 export type HotkeyMode = "hold" | "toggle";
 export type StickCurve = "precision" | "linear" | "quadratic";
 
