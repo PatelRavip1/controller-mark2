@@ -12,9 +12,11 @@
 - **Radial Shortcut Wheel** (`src-tauri/src/wheel.rs`, `src/windows/WheelOverlay.tsx`)
   - Frameless, transparent, non-focus-stealing (`WS_EX_NOACTIVATE`) radial shortcut overlay.
   - Preloaded with `Daily Wheel` (including nested ergonomic letter keyboards), toggled via `View` or `Ctrl+Alt+Space`, with `LT` / Right-Click back navigation.
-- **Offline Voice Dictation & Aliases** (`src-tauri/src/voice.rs`, `aliases.rs`, `VoiceHud.tsx`)
-  - WASAPI microphone capture (`cpal`) with multi-tone audio cues and local `whisper-rs` (`whisper.cpp`) speech-to-text inference.
-  - Hold-to-Speak via `LB` or global `F9` (`WH_KEYBOARD_LL`), `fancy-regex` alias expansion (`alias.json`), Win32 Clipboard/Unicode text insertion, and a floating Voice HUD pill.
+- **Offline Voice Dictation, Shortcut Builder & Aliases** (`src-tauri/src/voice.rs`, `aliases.rs`, `VoiceHud.tsx`)
+  - WASAPI microphone capture (`cpal`) with multi-tone audio cues and local `whisper-rs` (`whisper.cpp`) speech-to-text with Vulkan GPU acceleration, silence trimming, and repetition-loop collapse.
+  - **Model Presets:** `large-v3-turbo-q5_0` (574 MB), `small-q5_1` (190 MB), `small` (488 MB), `base.en` (148 MB), and `tiny.en` (78 MB).
+  - **Layer 1 Dictation (`LB` / `F9`):** Hold-to-speak with `fancy-regex` alias expansion (`alias.json`) and 5 output modes (`Paste`, `Terminal Paste`, `Type Unicode Keystrokes`, `Type Unicode Keystrokes + Clipboard`, `Clipboard Only`).
+  - **Layer 2 Interactive Shortcut Builder (`LB` on Layer 2):** Tap once to toggle hands-free VAD key building (letters, numbers, `F1`–`F24`, 30+ symbols, modifiers, and named shortcuts from `voice_shortcuts.json`), with live Voice HUD status (`Checking…`, `Missed: …`), `A`/`Enter` to execute, `X`/`Backspace` to undo, and `B`/`Escape` to cancel.
 - **HidHide & Windows System Integration** (`src-tauri/src/hidhide.rs`, `system.rs`)
   - Win32 `SetupDiGetClassDevsW` HID controller discovery and `HidHideCLI.exe` integration (with built-in `--elevated-op` UAC helper).
   - `ms-gamebar` popup suppression and Windows Startup task management.
@@ -30,7 +32,7 @@
 | **D-Pad** | Mouse scroll wheel | 8-way vertical & horizontal (`wheelspeed` `12`) |
 | **RT / LT** | Left Click / Right Click | `deadZone` `2000`; inside Shortcut Wheel, `LT` goes back one level |
 | **A / B / X / Y** | `Enter` / `Escape` / `Backspace` / `Space` | `X` has Turbo `140 ms`; `B` closes Shortcut Wheel |
-| **LB / RB** | **Voice Hold (STT)** / `Tab` | Hold `LB` (or `F9`) to speak, release to transcribe & paste |
+| **LB / RB** | **Voice Hold (STT)** / `Tab` | Layer 1: Hold `LB` (or `F9`) to dictate. Layer 2: Tap `LB` for **Shortcut Builder** (`A` = Run, `X` = Undo, `B` = Cancel) |
 | **L3 / R3** *(M1 / M2 paddles)* | `Shift` / `Ctrl` | Hold for capitals & shortcuts |
 | **View (Back)** | Toggle **Daily Wheel** | Also triggered by `Ctrl+Alt+Space`; works over RDP |
 | **Menu (Start)** | `Alt + Tab` | Window switcher |
@@ -41,19 +43,22 @@
 ## Config & Model Locations
 
 - **Settings, Profile, Wheel & Aliases:** `%APPDATA%\ControllerMark2\` (`settings.json`, `profile.json`, `menus.json`, `alias.json`)
-- **Whisper GGML Models:** `%LOCALAPPDATA%\ControllerMark2\models\` (pre-cached with `ggml-small-q5_1.bin`)
+- **Voice Shortcuts:** `voice_shortcuts.json` (live-reloaded from the app/project root)
+- **Whisper GGML Models:** `%LOCALAPPDATA%\ControllerMark2\models\` (supports `ggml-large-v3-turbo-q5_0.bin`, `ggml-small-q5_1.bin`, `ggml-small.bin`, `ggml-base.en.bin`, `ggml-tiny.en.bin`)
 
 ---
 
 ## Development
 
-```bash
-npm install
-npm run tauri dev
+See [DEV_MODE.md](DEV_MODE.md) for the full MSVC/Tauri workflow:
+
+```powershell
+.\scripts\with_msvc.bat npm.cmd run tauri dev
 ```
 
-To build the production executable:
+To build the standalone production executable:
 
-```bash
-npm run tauri build
+```powershell
+.\scripts\with_msvc.bat npm.cmd run tauri build
+Copy-Item "D:\cm2_t\release\controller-mark2.exe" "D:\controller mark2\controller-mark2.exe" -Force
 ```
