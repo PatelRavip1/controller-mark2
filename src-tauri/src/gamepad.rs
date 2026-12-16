@@ -949,6 +949,7 @@ pub fn spawn_gamepad_loop(app: AppHandle, state: SharedState) {
                                 rt.release_layer_inputs();
                                 if is_tap {
                                     rt.base_layer ^= 1;
+                                    voice::show_layer_toast(&app, &state, rt.base_layer + 1);
                                 }
                                 rt.effective_layer = rt.base_layer;
                             }

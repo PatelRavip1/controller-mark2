@@ -21,10 +21,10 @@
     "left_label": "Left"
   },
   "dpad": {
-    "wheel_speed": 2,
+    "wheel_speed": 4,
     "interval_ms": 28
   },
-  "dpad_scroll": false,
+  "dpad_scroll": true,
   "dpad_up": {
     "label": "Ctrl+C",
     "action": {

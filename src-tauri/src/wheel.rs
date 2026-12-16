@@ -551,9 +551,11 @@ mod tests {
             .iter()
             .find(|c| c.name == "Keyboard")
             .expect("Keyboard submenu");
-        assert_eq!(kb.children[0].angle, Some(90.0));
-        assert_eq!(kb.children[1].angle, Some(180.0));
-        assert_eq!(kb.children[2].angle, Some(270.0));
+        assert_eq!(kb.children[0].angle, Some(270.0));
+        assert_eq!(kb.children[1].angle, Some(315.0));
+        assert_eq!(kb.children[2].angle, Some(45.0));
+        assert_eq!(kb.children[3].angle, Some(90.0));
+        assert_eq!(kb.children[4].angle, Some(180.0));
 
         let mut hotkeys = Vec::new();
         collect_hotkeys(root, &mut hotkeys);

@@ -87,6 +87,7 @@ static CUE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 static WARM_INPUT: OnceLock<Mutex<Option<WarmInput>>> = OnceLock::new();
 static REC_SESSION: OnceLock<Mutex<Option<ActiveRecording>>> = OnceLock::new();
 static VOICE_TX: OnceLock<Sender<VoiceCmd>> = OnceLock::new();
+static LAYER_TOAST_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn model_cache() -> &'static Mutex<Option<CachedWhisper>> {
     MODEL_CACHE.get_or_init(|| Mutex::new(None))
@@ -834,6 +835,41 @@ fn hide_voice_hud(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("voice-hud") {
         let _ = win.hide();
     }
+}
+
+pub fn show_layer_toast(app: &AppHandle, state: &SharedState, new_layer: u8) {
+    if state.voice_recording.load(Ordering::Relaxed)
+        || state.voice_transcribing.load(Ordering::Relaxed)
+        || state.shortcut_builder_active.load(Ordering::Relaxed)
+    {
+        return;
+    }
+    let seq = LAYER_TOAST_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
+    let text = if new_layer == 2 {
+        "Layer 1 → Layer 2".to_string()
+    } else {
+        "Layer 2 → Layer 1".to_string()
+    };
+    show_voice_hud(
+        app,
+        &VoiceHudPayload {
+            phase: "layer".into(),
+            text,
+            elapsed_s: new_layer as f32,
+        },
+    );
+    let app_w = app.clone();
+    let state_w = state.clone();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(900));
+        if LAYER_TOAST_SEQ.load(Ordering::SeqCst) == seq
+            && !state_w.voice_recording.load(Ordering::Relaxed)
+            && !state_w.voice_transcribing.load(Ordering::Relaxed)
+            && !state_w.shortcut_builder_active.load(Ordering::Relaxed)
+        {
+            hide_voice_hud(&app_w);
+        }
+    });
 }
 
 fn ensure_warm_input(preferred_dev: &Option<String>) -> std::result::Result<(), String> {

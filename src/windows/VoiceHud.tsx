@@ -33,6 +33,18 @@ export const VoiceHud: React.FC = () => {
             style={{ background: "#0a84ff", boxShadow: "0 0 0 3px rgba(10, 132, 255, 0.25)" }}
           />
         )}
+        {hud.phase === "layer" && (
+          <span
+            className="hud-dot-rec"
+            style={{
+              background: hud.elapsedS >= 2 ? "#bf5af2" : "#30d158",
+              boxShadow:
+                hud.elapsedS >= 2
+                  ? "0 0 0 3px rgba(191, 90, 242, 0.25)"
+                  : "0 0 0 3px rgba(48, 209, 88, 0.25)",
+            }}
+          />
+        )}
         {hud.phase === "transcribing" && (
           <Loader2 size={16} color="#0a84ff" className="animate-spin" />
         )}
