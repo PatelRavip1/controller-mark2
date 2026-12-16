@@ -60,5 +60,5 @@ To build the standalone production executable:
 
 ```powershell
 .\scripts\with_msvc.bat npm.cmd run tauri build
-Copy-Item "D:\cm2_t\release\controller-mark2.exe" "D:\controller mark2\controller-mark2.exe" -Force
+Copy-Item "$env:CARGO_TARGET_DIR\release\controller-mark2.exe" ".\controller-mark2.exe" -Force
 ```
