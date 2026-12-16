@@ -27,24 +27,24 @@
 
 | Input | Action | Notes |
 | --- | --- | --- |
-| **Left Stick** | Mouse cursor | `precision` curve, speed `65`, `deadZone` `4500`, `maxZone` `32000` |
-| **Right Stick** | Arrow keys (`Up/Right/Down/Left`) | `deadZone` `14000`, Turbo `180 ms` |
-| **D-Pad** | Mouse scroll wheel | 8-way vertical & horizontal (`wheelspeed` `12`) |
-| **RT / LT** | Left Click / Right Click | `deadZone` `2000`; inside Shortcut Wheel, `LT` goes back one level |
-| **A / B / X / Y** | `Enter` / `Escape` / `Backspace` / `Space` | `X` has Turbo `140 ms`; `B` closes Shortcut Wheel |
+| **Left Stick** | Mouse cursor | `precision` curve, speed `65`, `deadZone` `4500`, `maxZone` `32000` (Layer 2: Mouse scroll) |
+| **Right Stick** | Arrow keys (`Up/Right/Down/Left`) | `deadZone` `14000`, Turbo `180 ms` (Layer 2: `PageUp`/`End`/`PageDown`/`Home`) |
+| **D-Pad** | Mouse scroll wheel | 8-way vertical & horizontal (`wheel_speed` `4`, `interval_ms` `28`; Layer 2: Arrow keys) |
+| **RT / LT** | Left Click / **Layer Toggle / Dip** | `deadZone` `2000`; tap `LT` to toggle Layer 1/2 (shows HUD toast), hold `LT` to quick-dip; inside Shortcut Wheel, `LT` goes back one level |
+| **A / B / X / Y** | `Enter` / `Escape` / `Backspace` / `Alt` | `X` has Turbo `75 ms`; `B` closes Shortcut Wheel (Layer 2: `Ctrl` / `Shift` / `Backspace` / `Alt`) |
 | **LB / RB** | **Voice Hold (STT)** / `Tab` | Layer 1: Hold `LB` (or `F9`) to dictate. Layer 2: Tap `LB` for **Shortcut Builder** (`A` = Run, `X` = Undo, `B` = Cancel) |
-| **L3 / R3** *(M1 / M2 paddles)* | `Shift` / `Ctrl` | Hold for capitals & shortcuts |
-| **View (Back)** | Toggle **Daily Wheel** | Also triggered by `Ctrl+Alt+Space`; works over RDP |
-| **Menu (Start)** | `Alt + Tab` | Window switcher |
-| **Guide** *(center button)* | Middle Click | Supported directly via `XInputGetStateEx` |
+| **L3 / R3** | Right Click / **Shortcut Wheel** | `R3` toggles **Daily Wheel** (Layer 2: `R3` = `Ctrl+S`) |
+| **View (Back)** | `Delete` | Layer 2: `Alt+Left` |
+| **Menu (Start)** | `Win` | Layer 2: `Alt+Right` |
+| **Guide** *(center button)* | Middle Click | Supported directly via `XInputGetStateEx` (Layer 2: `Ctrl+T`) |
 
 ---
 
 ## Config & Model Locations
 
-- **Settings, Profile, Wheel & Aliases:** `%APPDATA%\ControllerMark2\` (`settings.json`, `profile.json`, `menus.json`, `alias.json`)
+- **Settings, Profile, Wheel & Aliases:** `%APPDATA%\ControllerMark2\` (`settings.json`, `profile.json`, `menus.json`, `alias.json`; seeded from `src-tauri/defaults/`)
 - **Voice Shortcuts:** `voice_shortcuts.json` (live-reloaded from the app/project root)
-- **Whisper GGML Models:** `%LOCALAPPDATA%\ControllerMark2\models\` (supports `ggml-large-v3-turbo-q5_0.bin`, `ggml-small-q5_1.bin`, `ggml-small.bin`, `ggml-base.en.bin`, `ggml-tiny.en.bin`)
+- **Whisper GGML Models:** `%LOCALAPPDATA%\ControllerMark2\models\` (defaults to `ggml-large-v3-turbo-q5_0.bin` with `Type Unicode Keystrokes + Clipboard`; also supports `ggml-small-q5_1.bin`, `ggml-small.bin`, `ggml-base.en.bin`, `ggml-tiny.en.bin`)
 
 ---
 

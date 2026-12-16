@@ -299,148 +299,8 @@ pub struct ControllerProfile {
 
 impl ControllerProfile {
     pub fn default_daily_driver() -> Self {
-        Self {
-            name: "EasySMX Daily Driver".to_string(),
-            mouse_on_right_stick: true,
-            left_stick: LeftStickMouseConfig {
-                dead_zone: 4500,
-                max_zone: 32000,
-                speed_x: 65.0,
-                speed_y: 65.0,
-                curve: StickCurve::Precision,
-            },
-            right_stick: StickArrowsConfig {
-                dead_zone: 14000,
-                turbo_interval_ms: 180,
-                up_vk: 0x26,
-                right_vk: 0x27,
-                down_vk: 0x28,
-                left_vk: 0x25,
-                up_label: "Up".into(),
-                right_label: "Right".into(),
-                down_label: "Down".into(),
-                left_label: "Left".into(),
-            },
-            dpad: DpadScrollConfig {
-                wheel_speed: 12,
-                interval_ms: 28,
-            },
-            dpad_scroll: true,
-            dpad_up: default_dpad_up(),
-            dpad_down: default_dpad_down(),
-            dpad_left: default_dpad_left(),
-            dpad_right: default_dpad_right(),
-            trigger_dead_zone: 2000,
-            lt: ButtonBinding {
-                label: "Right Click".into(),
-                action: BindingAction::MouseButton {
-                    button: "right".into(),
-                },
-                turbo: false,
-                turbo_interval_ms: 0,
-            },
-            rt: ButtonBinding {
-                label: "Left Click".into(),
-                action: BindingAction::MouseButton {
-                    button: "left".into(),
-                },
-                turbo: false,
-                turbo_interval_ms: 0,
-            },
-            a: ButtonBinding {
-                label: "Enter".into(),
-                action: BindingAction::Key {
-                    vk: 0x0D,
-                    label: "Enter".into(),
-                },
-                turbo: false,
-                turbo_interval_ms: 0,
-            },
-            b: ButtonBinding {
-                label: "Escape".into(),
-                action: BindingAction::Key {
-                    vk: 0x1B,
-                    label: "Esc".into(),
-                },
-                turbo: false,
-                turbo_interval_ms: 0,
-            },
-            x: ButtonBinding {
-                label: "Backspace".into(),
-                action: BindingAction::Key {
-                    vk: 0x08,
-                    label: "Backspace".into(),
-                },
-                turbo: true,
-                turbo_interval_ms: 140,
-            },
-            y: ButtonBinding {
-                label: "Space".into(),
-                action: BindingAction::Key {
-                    vk: 0x20,
-                    label: "Space".into(),
-                },
-                turbo: false,
-                turbo_interval_ms: 0,
-            },
-            lb: ButtonBinding {
-                label: "Voice Hold (STT)".into(),
-                action: BindingAction::VoiceHold,
-                turbo: false,
-                turbo_interval_ms: 0,
-            },
-            rb: ButtonBinding {
-                label: "Tab".into(),
-                action: BindingAction::Key {
-                    vk: 0x09,
-                    label: "Tab".into(),
-                },
-                turbo: false,
-                turbo_interval_ms: 0,
-            },
-            l3: ButtonBinding {
-                label: "Shift".into(),
-                action: BindingAction::Key {
-                    vk: 0xA0,
-                    label: "Shift".into(),
-                },
-                turbo: false,
-                turbo_interval_ms: 0,
-            },
-            r3: ButtonBinding {
-                label: "Ctrl".into(),
-                action: BindingAction::Key {
-                    vk: 0xA2,
-                    label: "Ctrl".into(),
-                },
-                turbo: false,
-                turbo_interval_ms: 0,
-            },
-            view: ButtonBinding {
-                label: "Shortcut Wheel".into(),
-                action: BindingAction::ToggleWheel,
-                turbo: false,
-                turbo_interval_ms: 0,
-            },
-            menu: ButtonBinding {
-                label: "Alt + Tab".into(),
-                action: BindingAction::KeyChord {
-                    vks: vec![0xA4, 0x09],
-                    label: "Alt+Tab".into(),
-                },
-                turbo: false,
-                turbo_interval_ms: 0,
-            },
-            guide: ButtonBinding {
-                label: "Middle Click".into(),
-                action: BindingAction::MouseButton {
-                    button: "middle".into(),
-                },
-                turbo: false,
-                turbo_interval_ms: 0,
-            },
-            layer2: Layer2Config::default(),
-        }
+        serde_json::from_str(include_str!("../defaults/profile.json"))
+            .expect("valid default profile.json")
     }
 }
 
@@ -1423,6 +1283,17 @@ mod tests {
         assert_eq!(p.x.turbo_interval_ms, 140);
         assert!(matches!(p.view.action, BindingAction::ToggleWheel));
         assert!(matches!(p.lb.action, BindingAction::VoiceHold));
+    }
+
+    #[test]
+    fn default_daily_driver_loads_profile_json() {
+        let p = ControllerProfile::default_daily_driver();
+        assert_eq!(p.left_stick.speed_x, 65.0);
+        assert_eq!(p.dpad.wheel_speed, 4);
+        assert_eq!(p.x.turbo_interval_ms, 75);
+        assert!(matches!(p.r3.action, BindingAction::ToggleWheel));
+        assert!(matches!(p.lt.action, BindingAction::LayerShift));
+        assert!(matches!(p.layer2.lb.action, BindingAction::VoiceShortcut));
     }
 
     #[test]

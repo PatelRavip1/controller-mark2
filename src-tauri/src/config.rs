@@ -65,13 +65,13 @@ pub struct AppSettings {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            voice_model: "base.en".to_string(),
+            voice_model: "large-v3-turbo-q5_0".to_string(),
             voice_hotkey: "F9".to_string(),
             voice_hotkey_mode: HotkeyMode::Hold,
             voice_language: "en".to_string(),
             voice_beam_size: 1,
             voice_input_device: None,
-            voice_output_method: OutputMethod::Paste,
+            voice_output_method: OutputMethod::TypeAndClipboard,
             voice_type_delay_ms: 2,
             voice_beep_enabled: true,
             voice_beep_volume: 0.08,
